@@ -43,6 +43,7 @@
     level: 1,
     answer: 0,
     digits: [0, 0],
+    targetDigits: [0, 0],
     sliderAngles: [START_ANGLE, START_ANGLE],
     selectedNode: 1,
     draggingNode: null,
@@ -77,6 +78,7 @@
     }
 
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
+    state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.selectedNode = state.digits.length - 1;
     state.draggingNode = null;
@@ -88,7 +90,7 @@
       button.setAttribute("aria-pressed", String(state.level === index + 1));
     });
     roundElement.textContent = String(state.round).padStart(2, "0");
-    liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Current column sum: ${columnSumExpression()}.`;
+    liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Actual ${columnSumExpression()}; target ${targetSumExpression()}.`;
     draw();
     canvas.focus({ preventScroll: true });
   }
@@ -130,8 +132,9 @@
   }
 
   function announceNodeValue(node) {
-    const contribution = state.digits[node] * columnWeight(node);
-    liveStatus.textContent = `${nodeLabel(node)} column: ${state.digits[node]} × ${columnWeight(node)} = ${contribution}. Column sum: ${columnSumExpression()}.`;
+    const column = columnValues()[node];
+    const status = column.balanced ? "balanced" : `unbalanced by ${Math.abs(column.difference)}`;
+    liveStatus.textContent = `${nodeLabel(node)} column: actual ${column.actual}, required ${column.required}; ${status}. Actual sum ${currentValue()}, target sum ${state.answer}.`;
   }
 
   function currentValue() {
@@ -142,12 +145,30 @@
     return 10 ** (state.digits.length - node - 1);
   }
 
-  function columnContributions() {
-    return state.digits.map((digit, node) => digit * columnWeight(node));
+  function columnValues() {
+    return state.digits.map((digit, node) => {
+      const weight = columnWeight(node);
+      const requiredDigit = state.targetDigits[node];
+      const actual = digit * weight;
+      const required = requiredDigit * weight;
+      return {
+        digit,
+        requiredDigit,
+        weight,
+        actual,
+        required,
+        difference: actual - required,
+        balanced: digit === requiredDigit
+      };
+    });
   }
 
   function columnSumExpression() {
-    return `${columnContributions().join(" + ")} = ${currentValue()}`;
+    return `${columnValues().map((column) => column.actual).join(" + ")} = ${currentValue()}`;
+  }
+
+  function targetSumExpression() {
+    return `${columnValues().map((column) => column.required).join(" + ")} = ${state.answer}`;
   }
 
   function checkAnswer() {
@@ -163,12 +184,12 @@
       state.streak += 1;
       scoreElement.textContent = String(state.score);
       streakElement.textContent = String(state.streak);
-      liveStatus.textContent = `Correct! ${state.answer} is right. Column sum: ${columnSumExpression()}. Your score is ${state.score}.`;
+      liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
     } else {
       state.result = "incorrect";
       state.streak = 0;
       streakElement.textContent = "0";
-      liveStatus.textContent = `Not quite. Column sum: ${columnSumExpression()}. Adjust the beads and try again.`;
+      liveStatus.textContent = `Not quite. Actual ${columnSumExpression()}; required ${targetSumExpression()}. Adjust the unbalanced columns and try again.`;
     }
     draw();
   }
@@ -636,6 +657,10 @@
 
   function drawAbacus() {
     context.save();
+    const columns = columnValues();
+    const actualTotal = currentValue();
+    const allBalanced = columns.every((column) => column.balanced);
+    const totalColor = allBalanced ? "#79dfa0" : "#f18478";
     const plaque = context.createLinearGradient(0, 245, 0, 441);
     plaque.addColorStop(0, "rgba(58, 43, 29, 0.97)");
     plaque.addColorStop(0.16, "rgba(32, 25, 19, 0.97)");
@@ -682,8 +707,12 @@
       const highlighted = selected || hovered;
       const held = (state.keyboardDragging && selected) || state.draggingNode === index;
       const digit = state.digits[index];
+      const column = columns[index];
+      const balanceColor = column.balanced ? "#79dfa0" : "#f18478";
       const centerGlow = context.createRadialGradient(x, NODE_Y, 5, x, NODE_Y, NODE_RADIUS);
-      centerGlow.addColorStop(0, highlighted ? "rgba(165, 94, 31, 0.52)" : "rgba(105, 68, 34, 0.43)");
+      centerGlow.addColorStop(0, column.balanced
+        ? (highlighted ? "rgba(54, 133, 79, 0.44)" : "rgba(42, 94, 59, 0.3)")
+        : (highlighted ? "rgba(153, 57, 48, 0.46)" : "rgba(104, 43, 38, 0.32)"));
       centerGlow.addColorStop(0.72, "rgba(37, 27, 19, 0.98)");
       centerGlow.addColorStop(1, "rgba(17, 14, 12, 0.99)");
 
@@ -696,8 +725,8 @@
       }
       context.fill();
       context.shadowBlur = 0;
-      context.strokeStyle = highlighted ? "rgba(255, 202, 119, 0.92)" : "rgba(188, 135, 72, 0.62)";
-      context.lineWidth = highlighted ? 2 : 1.5;
+      context.strokeStyle = column.balanced ? "rgba(121, 223, 160, 0.92)" : "rgba(241, 132, 120, 0.92)";
+      context.lineWidth = highlighted ? 2.5 : 2;
       context.stroke();
 
       if (highlighted) {
@@ -718,11 +747,16 @@
 
       drawText(NODE_LABELS[labelOffset + index], x, 266,
         "8px 'DM Mono', monospace", highlighted ? "#f5c779" : "#b29a7a");
+      drawText(`REQ ${column.requiredDigit}`, x, 280,
+        "7px 'DM Mono', monospace", "#d9bd8f");
       drawText(String(digit), x, NODE_Y + 1,
-        "30px 'DM Mono', monospace", state.result === "correct" ? "#ffcd76" : "#f2e5cf");
-      drawText(`${digit} × ${columnWeight(index)} = ${digit * columnWeight(index)}`,
-        x, 421, "7px 'DM Mono', monospace",
-        highlighted ? "#d9a65e" : "#8e7c64");
+        "30px 'DM Mono', monospace", balanceColor);
+      drawText(`A ${column.digit}×${column.weight}=${column.actual}`,
+        x, 414, "7px 'DM Mono', monospace", balanceColor);
+      drawText(`T ${column.requiredDigit}×${column.weight}=${column.required}`,
+        x, 425, "7px 'DM Mono', monospace", "#dec397");
+      const balanceLabel = column.balanced ? "BALANCED" : `OFF BY ${column.difference > 0 ? "+" : ""}${column.difference}`;
+      drawText(balanceLabel, x, 436, "7px 'DM Mono', monospace", balanceColor);
 
       for (let bead = 0; bead < BEAD_COUNT; bead += 1) {
         const angle = START_ANGLE + bead * Math.PI * 2 / BEAD_COUNT;
@@ -758,7 +792,9 @@
       context.stroke();
       context.beginPath();
       context.arc(x, NODE_Y, TRACK_RADIUS, 0, Math.PI * 2);
-      context.strokeStyle = highlighted ? "rgba(244, 180, 90, 0.85)" : "rgba(200, 145, 78, 0.63)";
+      context.strokeStyle = column.balanced
+        ? "rgba(121, 223, 160, 0.8)"
+        : "rgba(241, 132, 120, 0.8)";
       context.lineWidth = 2;
       context.stroke();
 
@@ -802,12 +838,19 @@
     });
 
     context.restore();
-    drawText("COLUMN SUM", 480, 478, "8px 'DM Mono', monospace", "#b79460");
-    drawText(columnSumExpression(), 480, 498, "12px 'DM Mono', monospace", "#e0bd85");
-    drawText(String(currentValue()).padStart(state.digits.length, "0"), 480, 526,
-      "24px 'DM Mono', monospace", state.result === "correct" ? "#ffd078" : "#f1e2ca");
+    const actualTerms = columns.map((column) => column.actual);
+    const requiredTerms = columns.map((column) => column.required);
+    drawText("ACTUAL SUM / TARGET SUM", 480, 472, "8px 'DM Mono', monospace", "#b79460");
+    drawText(`${String(actualTotal).padStart(state.digits.length, "0")} / ${String(state.answer).padStart(state.digits.length, "0")}`,
+      480, 491, "20px 'DM Mono', monospace", totalColor);
+    drawText(`ACT ${actualTerms.join(" + ")} = ${actualTotal}`,
+      480, 510, "9px 'DM Mono', monospace", "#e7c99b");
+    drawText(`REQ ${requiredTerms.join(" + ")} = ${state.answer}`,
+      480, 524, "9px 'DM Mono', monospace", "#c5a873");
+    drawText("GREEN = BALANCED  ·  RED = ADJUST THIS COLUMN",
+      480, 545, "8px 'DM Mono', monospace", "#ab9270");
     drawText("Drag the outer resin bead · inner counters show the digit · ↑ ↓ slide one slot",
-      480, 562, "9px 'DM Sans', sans-serif", "#a49177");
+      480, 566, "9px 'DM Sans', sans-serif", "#a49177");
   }
 
   function draw(time) {
