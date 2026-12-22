@@ -46,6 +46,8 @@
     sliderAngles: [START_ANGLE, START_ANGLE],
     selectedNode: 1,
     draggingNode: null,
+    keyboardDragging: false,
+    hoveredNode: null,
     score: 0,
     streak: 0,
     round: 0,
@@ -78,6 +80,8 @@
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.selectedNode = state.digits.length - 1;
     state.draggingNode = null;
+    state.keyboardDragging = false;
+    state.hoveredNode = null;
     state.result = "playing";
     state.round += 1;
     levelButtons.forEach((button, index) => {
@@ -108,6 +112,7 @@
     state.selectedNode = node;
     state.digits[node] = (state.digits[node] + amount + 10) % 10;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
+    announceNodeValue(node);
     draw();
   }
 
@@ -116,7 +121,16 @@
     state.selectedNode = node;
     state.digits[node] = clamp(value, 0, 9);
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
+    announceNodeValue(node);
     draw();
+  }
+
+  function nodeLabel(node) {
+    return NODE_LABELS[NODE_LABELS.length - state.digits.length + node];
+  }
+
+  function announceNodeValue(node) {
+    liveStatus.textContent = `${nodeLabel(node)} node: ${state.digits[node]}.`;
   }
 
   function currentValue() {
@@ -124,6 +138,7 @@
   }
 
   function checkAnswer() {
+    state.keyboardDragging = false;
     if (state.result === "correct") {
       startRound();
       return;
@@ -650,9 +665,12 @@
     const labelOffset = NODE_LABELS.length - centers.length;
     centers.forEach((x, index) => {
       const selected = index === state.selectedNode && state.result !== "correct";
+      const hovered = index === state.hoveredNode && state.result !== "correct";
+      const highlighted = selected || hovered;
+      const held = (state.keyboardDragging && selected) || state.draggingNode === index;
       const digit = state.digits[index];
       const centerGlow = context.createRadialGradient(x, NODE_Y, 5, x, NODE_Y, NODE_RADIUS);
-      centerGlow.addColorStop(0, selected ? "rgba(165, 94, 31, 0.52)" : "rgba(105, 68, 34, 0.43)");
+      centerGlow.addColorStop(0, highlighted ? "rgba(165, 94, 31, 0.52)" : "rgba(105, 68, 34, 0.43)");
       centerGlow.addColorStop(0.72, "rgba(37, 27, 19, 0.98)");
       centerGlow.addColorStop(1, "rgba(17, 14, 12, 0.99)");
 
@@ -665,9 +683,19 @@
       }
       context.fill();
       context.shadowBlur = 0;
-      context.strokeStyle = selected ? "rgba(255, 202, 119, 0.92)" : "rgba(188, 135, 72, 0.62)";
-      context.lineWidth = selected ? 2 : 1.5;
+      context.strokeStyle = highlighted ? "rgba(255, 202, 119, 0.92)" : "rgba(188, 135, 72, 0.62)";
+      context.lineWidth = highlighted ? 2 : 1.5;
       context.stroke();
+
+      if (highlighted) {
+        context.beginPath();
+        context.arc(x, NODE_Y, NODE_RADIUS + 4, 0, Math.PI * 2);
+        context.setLineDash(held ? [3, 3] : [1, 5]);
+        context.strokeStyle = held ? "rgba(255, 222, 157, 0.92)" : "rgba(244, 186, 98, 0.56)";
+        context.lineWidth = held ? 1.8 : 1;
+        context.stroke();
+        context.setLineDash([]);
+      }
 
       context.beginPath();
       context.arc(x, NODE_Y, 39, 0, Math.PI * 2);
@@ -676,11 +704,11 @@
       context.stroke();
 
       drawText(NODE_LABELS[labelOffset + index], x, 266,
-        "8px 'DM Mono', monospace", selected ? "#f5c779" : "#b29a7a");
+        "8px 'DM Mono', monospace", highlighted ? "#f5c779" : "#b29a7a");
       drawText(String(digit), x, NODE_Y + 1,
         "30px 'DM Mono', monospace", state.result === "correct" ? "#ffcd76" : "#f2e5cf");
       drawText(`${digit} / 9`, x, 421, "8px 'DM Mono', monospace",
-        selected ? "#d9a65e" : "#8e7c64");
+        highlighted ? "#d9a65e" : "#8e7c64");
 
       for (let bead = 0; bead < BEAD_COUNT; bead += 1) {
         const angle = START_ANGLE + bead * Math.PI * 2 / BEAD_COUNT;
@@ -716,7 +744,7 @@
       context.stroke();
       context.beginPath();
       context.arc(x, NODE_Y, TRACK_RADIUS, 0, Math.PI * 2);
-      context.strokeStyle = selected ? "rgba(244, 180, 90, 0.85)" : "rgba(200, 145, 78, 0.63)";
+      context.strokeStyle = highlighted ? "rgba(244, 180, 90, 0.85)" : "rgba(200, 145, 78, 0.63)";
       context.lineWidth = 2;
       context.stroke();
 
@@ -735,17 +763,18 @@
       const sliderAngle = state.sliderAngles[index];
       const sliderX = x + Math.cos(sliderAngle) * TRACK_RADIUS;
       const sliderY = NODE_Y + Math.sin(sliderAngle) * TRACK_RADIUS;
+      const sliderRadius = SLIDER_BEAD_RADIUS + (held ? 2 : 0);
       const sliderResin = context.createRadialGradient(
-        sliderX - 3, sliderY - 4, 1, sliderX, sliderY, SLIDER_BEAD_RADIUS + 2
+        sliderX - 3, sliderY - 4, 1, sliderX, sliderY, sliderRadius + 2
       );
       sliderResin.addColorStop(0, "#fff3c9");
-      sliderResin.addColorStop(0.3, selected ? "#ffd078" : "#f0b45b");
+      sliderResin.addColorStop(0.3, highlighted ? "#ffd078" : "#f0b45b");
       sliderResin.addColorStop(1, "#a95320");
       context.beginPath();
-      context.arc(sliderX, sliderY, SLIDER_BEAD_RADIUS, 0, Math.PI * 2);
+      context.arc(sliderX, sliderY, sliderRadius, 0, Math.PI * 2);
       context.fillStyle = sliderResin;
       context.shadowColor = "rgba(250, 159, 53, 0.86)";
-      context.shadowBlur = selected ? 15 : 9;
+      context.shadowBlur = highlighted ? 15 : 9;
       context.fill();
       context.shadowBlur = 0;
       context.strokeStyle = "rgba(255, 232, 183, 0.92)";
@@ -822,6 +851,30 @@
     };
   }
 
+  function nodeAtPoint(point) {
+    if (point.y < NODE_Y - NODE_RADIUS - 16 || point.y > NODE_Y + NODE_RADIUS + 16) return null;
+    const centers = nodeCenters();
+    const node = centers.reduce((closest, x, index) =>
+      Math.abs(x - point.x) < Math.abs(centers[closest] - point.x) ? index : closest, 0);
+    const dx = point.x - centers[node];
+    const dy = point.y - NODE_Y;
+    if (Math.hypot(dx, dy) > NODE_RADIUS + 14) return null;
+    return { node, centerX: centers[node], dx, dy, distance: Math.hypot(dx, dy) };
+  }
+
+  function updateHover(point) {
+    const hit = nodeAtPoint(point);
+    state.hoveredNode = hit ? hit.node : null;
+    if (!hit) {
+      canvas.style.cursor = "default";
+    } else if (Math.abs(hit.distance - TRACK_RADIUS) <= SLIDER_BEAD_RADIUS + 7) {
+      canvas.style.cursor = "grab";
+    } else {
+      canvas.style.cursor = "pointer";
+    }
+    return hit;
+  }
+
   function updateDraggedSlider(node, point) {
     if (state.result === "correct") return;
     const centerX = nodeCenters()[node];
@@ -833,42 +886,51 @@
   }
 
   canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
     const point = canvasPoint(event);
-    if (point.y < NODE_Y - NODE_RADIUS - 16 || point.y > NODE_Y + NODE_RADIUS + 16) return;
-    const centers = nodeCenters();
-    const nearestNode = centers.reduce((closest, x, index) =>
-      Math.abs(x - point.x) < Math.abs(centers[closest] - point.x) ? index : closest, 0);
-    if (Math.abs(centers[nearestNode] - point.x) > NODE_RADIUS + 14) return;
+    const hit = updateHover(point);
+    if (!hit) {
+      draw();
+      return;
+    }
 
     canvas.focus({ preventScroll: true });
-    state.selectedNode = nearestNode;
+    state.selectedNode = hit.node;
+    state.keyboardDragging = false;
 
-    const dx = point.x - centers[nearestNode];
-    const dy = point.y - NODE_Y;
-    const distance = Math.hypot(dx, dy);
     if (state.result === "correct") {
       draw();
       return;
     }
 
-    if (distance >= TRACK_RADIUS - 10 && distance <= TRACK_RADIUS + 10) {
-      state.draggingNode = nearestNode;
+    if (hit.distance >= TRACK_RADIUS - 10 && hit.distance <= TRACK_RADIUS + 10) {
+      state.draggingNode = hit.node;
+      canvas.style.cursor = "grabbing";
       canvas.setPointerCapture(event.pointerId);
-      updateDraggedSlider(nearestNode, point);
-    } else if (Math.abs(distance - COUNTER_RING_RADIUS) <= COUNTER_BEAD_RADIUS + 5) {
-      let angle = Math.atan2(dy, dx) - START_ANGLE;
+      updateDraggedSlider(hit.node, point);
+    } else if (Math.abs(hit.distance - COUNTER_RING_RADIUS) <= COUNTER_BEAD_RADIUS + 5) {
+      let angle = Math.atan2(hit.dy, hit.dx) - START_ANGLE;
       if (angle < 0) angle += Math.PI * 2;
       const bead = Math.round(angle / (Math.PI * 2 / BEAD_COUNT)) % BEAD_COUNT;
-      setDigitValue(nearestNode, event.shiftKey ? bead : bead + 1);
+      setDigitValue(hit.node, event.shiftKey ? bead : bead + 1);
     } else {
-      setDigit(nearestNode, event.shiftKey ? -1 : 1);
+      setDigit(hit.node, event.shiftKey ? -1 : 1);
     }
   });
 
   canvas.addEventListener("pointermove", (event) => {
-    if (state.draggingNode === null) return;
-    event.preventDefault();
-    updateDraggedSlider(state.draggingNode, canvasPoint(event));
+    const point = canvasPoint(event);
+    if (state.draggingNode !== null) {
+      event.preventDefault();
+      canvas.style.cursor = "grabbing";
+      updateDraggedSlider(state.draggingNode, point);
+      return;
+    }
+
+    const previousHover = state.hoveredNode;
+    updateHover(point);
+    if (previousHover !== state.hoveredNode) draw();
   });
 
   function endSliderDrag(event) {
@@ -877,23 +939,58 @@
     state.draggingNode = null;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    liveStatus.textContent = `${nodeLabel(node)} node set to ${state.digits[node]}.`;
+    updateHover(canvasPoint(event));
     draw();
   }
 
   canvas.addEventListener("pointerup", endSliderDrag);
   canvas.addEventListener("pointercancel", endSliderDrag);
+  canvas.addEventListener("lostpointercapture", endSliderDrag);
+  canvas.addEventListener("pointerleave", () => {
+    if (state.draggingNode !== null || state.hoveredNode === null) return;
+    state.hoveredNode = null;
+    canvas.style.cursor = "default";
+    draw();
+  });
 
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   canvas.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       const direction = event.key === "ArrowLeft" ? -1 : 1;
-      state.selectedNode = (state.selectedNode + direction + state.digits.length) % state.digits.length;
-      draw();
+      if (state.keyboardDragging) {
+        setDigit(state.selectedNode, direction);
+      } else {
+        state.selectedNode = (state.selectedNode + direction + state.digits.length) % state.digits.length;
+        state.hoveredNode = null;
+        canvas.style.cursor = "default";
+        liveStatus.textContent = `${nodeLabel(state.selectedNode)} node selected. Digit ${state.digits[state.selectedNode]}.`;
+        draw();
+      }
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       setDigit(state.selectedNode, event.key === "ArrowUp" ? 1 : -1);
-    } else if (event.key === "Enter" || event.key === " ") {
+    } else if (event.key === " ") {
+      event.preventDefault();
+      if (state.result === "correct") return;
+      state.keyboardDragging = !state.keyboardDragging;
+      liveStatus.textContent = state.keyboardDragging
+        ? `Picked up the ${nodeLabel(state.selectedNode)} bead. Use arrow keys to move it; press Space to release.`
+        : `${nodeLabel(state.selectedNode)} bead released at ${state.digits[state.selectedNode]}.`;
+      draw();
+    } else if (event.key === "Escape" && state.keyboardDragging) {
+      event.preventDefault();
+      state.keyboardDragging = false;
+      liveStatus.textContent = `${nodeLabel(state.selectedNode)} bead released at ${state.digits[state.selectedNode]}.`;
+      draw();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setDigitValue(state.selectedNode, 0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setDigitValue(state.selectedNode, 9);
+    } else if (event.key === "Enter") {
       event.preventDefault();
       checkAnswer();
     }
