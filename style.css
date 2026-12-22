@@ -263,6 +263,187 @@ h1 span {
   margin: 0 auto;
 }
 
+.level-select-overlay {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgba(13, 10, 8, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.level-select-overlay[hidden] {
+  display: none;
+}
+
+.level-select-panel {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 34px;
+  border: 1px solid rgba(226, 164, 83, 0.48);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(174, 98, 36, 0.18), transparent 68%),
+    #211a14;
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.68), inset 0 1px rgba(255, 222, 164, 0.08);
+}
+
+.level-select-close {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  padding: 6px 8px;
+  border: 0;
+  color: #b6a794;
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.level-select-close span {
+  margin-left: 5px;
+  color: var(--amber);
+  font-size: 16px;
+  vertical-align: -1px;
+}
+
+.level-select-kicker,
+.level-card-number,
+.level-card-status {
+  font-family: "DM Mono", monospace;
+  letter-spacing: 0.12em;
+}
+
+.level-select-kicker {
+  margin: 0 0 10px;
+  color: #d39a4e;
+  font-size: 9px;
+}
+
+.level-select-title {
+  margin: 0;
+  color: #f3e7d4;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 34px;
+  font-weight: 500;
+}
+
+.level-select-intro {
+  margin: 9px 0 23px;
+  color: #b6a794;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.level-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.level-card {
+  display: flex;
+  min-height: 204px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px;
+  border: 1px solid rgba(230, 169, 79, 0.3);
+  border-radius: 10px;
+  color: #f3eee4;
+  background: linear-gradient(145deg, rgba(62, 44, 27, 0.78), rgba(29, 24, 19, 0.96));
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+}
+
+.level-card:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 194, 110, 0.75);
+  background: linear-gradient(145deg, rgba(83, 55, 29, 0.88), rgba(35, 27, 20, 0.98));
+}
+
+.level-card:disabled {
+  border-color: rgba(180, 157, 125, 0.16);
+  color: #9c9182;
+  background: linear-gradient(145deg, rgba(43, 37, 30, 0.75), rgba(25, 22, 18, 0.94));
+  cursor: not-allowed;
+}
+
+.level-card-meta {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.level-card-number {
+  color: #e6b866;
+  font-size: 8px;
+}
+
+.level-card-status {
+  color: #a9a092;
+  font-size: 7px;
+  text-align: right;
+}
+
+.level-card:not(:disabled) .level-card-status {
+  color: #86d6a0;
+}
+
+.level-card-title {
+  margin-bottom: 8px;
+  color: #f4e4cb;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.level-card:disabled .level-card-title {
+  color: #c1b5a4;
+}
+
+.level-card-description {
+  color: #a99e8e;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.level-card-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 17px;
+  color: #efbd6d;
+  font-family: "DM Mono", monospace;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.level-card:disabled .level-card-action {
+  color: #847b6f;
+}
+
+.level-progress-note {
+  margin: 16px 0 0;
+  color: #dcaa69;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.level-progress-note[hidden] {
+  display: none;
+}
+
 .round-bar {
   display: flex;
   min-height: 57px;
@@ -289,51 +470,10 @@ h1 span {
   font-size: 10px;
 }
 
-.level-switch {
+.round-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(232, 190, 122, 0.13);
-  border-radius: 7px;
-  background: rgba(15, 13, 11, 0.48);
-}
-
-.level-button {
-  display: flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: #a69a87;
-  background: transparent;
-  cursor: pointer;
-  font-family: "DM Mono", monospace;
-  font-size: 8px;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.level-button span {
-  color: #817566;
-  font-size: 7px;
-}
-
-.level-button[aria-pressed="true"] {
-  border-color: rgba(238, 181, 97, 0.31);
-  color: #f0c276;
-  background: linear-gradient(135deg, rgba(162, 103, 39, 0.3), rgba(92, 54, 23, 0.24));
-  box-shadow: inset 0 1px rgba(255, 227, 175, 0.08);
-}
-
-.level-button[aria-pressed="true"] span {
-  color: #d7a862;
-}
-
-.level-button:hover {
-  color: #f3dfbe;
+  gap: 16px;
 }
 
 .text-button {
@@ -509,12 +649,6 @@ button:focus-visible {
     flex: 1 1 190px;
   }
 
-  .level-switch {
-    order: 3;
-    flex: 1 0 100%;
-    justify-content: center;
-  }
-
   .text-button {
     margin-left: auto;
   }
@@ -594,13 +728,12 @@ button:focus-visible {
     gap: 8px;
   }
 
-  .round-caption {
-    font-size: 9px;
+  .round-actions {
+    gap: 9px;
   }
 
-  .level-button {
-    min-height: 28px;
-    padding: 0 11px;
+  .round-caption {
+    font-size: 9px;
   }
 
   .controls-hint {
@@ -609,6 +742,34 @@ button:focus-visible {
 
   .keyboard-hint {
     font-size: 6px;
+  }
+
+  .level-select-overlay {
+    align-items: start;
+    padding: 12px;
+  }
+
+  .level-select-panel {
+    margin: auto;
+    padding: 29px 18px 20px;
+  }
+
+  .level-select-title {
+    font-size: 29px;
+  }
+
+  .level-select-intro {
+    margin-bottom: 17px;
+  }
+
+  .level-card-grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .level-card {
+    min-height: 170px;
+    padding: 15px;
   }
 
   .check-button {

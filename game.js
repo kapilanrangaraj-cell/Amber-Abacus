@@ -15,6 +15,7 @@
   const RESIN_NEXT_DRIP_MS = 2300;
   const RESIN_DRIP_VARIANCE_MS = 1400;
   const RESIN_COLLISION_PENALTY_MS = 5000;
+  const LEVEL_PROGRESS_STORAGE_KEY = "amber-abacus-level-progress-v1";
   const START_ANGLE = -Math.PI / 2;
   const NODE_Y = 346;
   const NODE_RADIUS = 65;
@@ -30,16 +31,23 @@
   const timerElement = document.getElementById("timer");
   const timerItem = timerElement.parentElement;
   const roundElement = document.getElementById("round");
+  const roundCaption = document.getElementById("round-caption");
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
+  const openLevelSelectButton = document.getElementById("open-level-select");
+  const closeLevelSelectButton = document.getElementById("close-level-select");
+  const levelSelectOverlay = document.getElementById("level-select-overlay");
+  const level1Button = document.getElementById("level-1");
+  const level2Button = document.getElementById("level-2");
+  const level1Status = document.getElementById("level-1-status");
+  const level2Status = document.getElementById("level-2-status");
+  const level1Action = document.getElementById("level-1-action");
+  const level2Action = document.getElementById("level-2-action");
+  const levelProgressNote = document.getElementById("level-progress-note");
   const gameOverOverlay = document.getElementById("game-over");
   const gameOverDetail = document.getElementById("game-over-detail");
   const gameOverRetryButton = document.getElementById("game-over-retry");
-  const levelButtons = [
-    document.getElementById("level-1"),
-    document.getElementById("level-2")
-  ];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const particles = Array.from({ length: 48 }, (_, index) => ({
     x: (index * 197 + 37) % WIDTH,
@@ -71,6 +79,10 @@
     nextResinDripAt: 0,
     conveyorDirections: [1],
     conveyorAnimations: [null],
+    completedLevels: new Set(),
+    progressStorageAvailable: true,
+    levelSelectPausedTimer: false,
+    levelSelectPausedAt: null,
     round: 0,
     deadline: null,
     remainingTimeMs: ROUND_TIME_MS,
@@ -79,6 +91,102 @@
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function loadLevelProgress() {
+    try {
+      const saved = window.localStorage.getItem(LEVEL_PROGRESS_STORAGE_KEY);
+      if (saved === null) return { completedLevels: new Set(), storageAvailable: true };
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) {
+        console.warn("Saved Amber Abacus level progress has an invalid format.");
+        return { completedLevels: new Set(), storageAvailable: true };
+      }
+      const completedLevels = new Set(parsed.filter((level) => level === 1 || level === 2));
+      if (completedLevels.has(2)) completedLevels.add(1);
+      return { completedLevels, storageAvailable: true };
+    } catch (error) {
+      console.warn("Unable to load Amber Abacus level progress.", error);
+      return { completedLevels: new Set(), storageAvailable: false };
+    }
+  }
+
+  const savedProgress = loadLevelProgress();
+  state.completedLevels = savedProgress.completedLevels;
+  state.progressStorageAvailable = savedProgress.storageAvailable;
+
+  function saveLevelProgress() {
+    try {
+      window.localStorage.setItem(
+        LEVEL_PROGRESS_STORAGE_KEY,
+        JSON.stringify(Array.from(state.completedLevels))
+      );
+    } catch (error) {
+      state.progressStorageAvailable = false;
+      console.warn("Unable to save Amber Abacus level progress.", error);
+    }
+  }
+
+  function updateLevelSelect() {
+    const level1Completed = state.completedLevels.has(1);
+    const level2Completed = state.completedLevels.has(2);
+    level1Status.textContent = level1Completed ? "COMPLETED" : "AVAILABLE";
+    level1Action.textContent = level1Completed ? "Replay Level 1" : "Start Level 1";
+    level2Button.disabled = !level1Completed;
+    level2Status.textContent = level2Completed ? "COMPLETED" : level1Completed ? "UNLOCKED" : "LOCKED";
+    level2Action.textContent = level2Completed
+      ? "Replay Level 2"
+      : level1Completed
+        ? "Start Level 2"
+        : "Complete Level 1 to unlock";
+    levelProgressNote.hidden = state.progressStorageAvailable;
+  }
+
+  function showLevelSelect() {
+    if (state.round > 0 && state.deadline !== null &&
+        state.result !== "correct" && state.result !== "gameover") {
+      if (updateTimer()) return;
+      state.remainingTimeMs = Math.max(0, state.deadline - Date.now());
+      state.deadline = null;
+      state.levelSelectPausedTimer = true;
+      state.levelSelectPausedAt = performance.now();
+      renderTimer();
+    }
+    updateLevelSelect();
+    levelSelectOverlay.hidden = false;
+    closeLevelSelectButton.hidden = state.round === 0 || state.result === "correct";
+    if (state.round === 0) {
+      liveStatus.textContent = state.completedLevels.has(1)
+        ? "Level 1 is complete. Choose an unlocked level to begin."
+        : "Level 1 is available now. Complete it to unlock Level 2.";
+    }
+    const focusTarget = state.completedLevels.has(1) ? level2Button : level1Button;
+    (focusTarget.disabled ? level1Button : focusTarget).focus({ preventScroll: true });
+  }
+
+  function hideLevelSelect() {
+    if (state.round === 0 || state.result === "correct") return;
+    levelSelectOverlay.hidden = true;
+    if (state.levelSelectPausedTimer) {
+      const pausedFor = performance.now() - state.levelSelectPausedAt;
+      state.deadline = Date.now() + state.remainingTimeMs;
+      state.nextResinDripAt += pausedFor;
+      if (state.resinDrip !== null) {
+        if (state.resinDrip.phase === "falling") state.resinDrip.startedAt += pausedFor;
+        else state.resinDrip.blockedUntil += pausedFor;
+      }
+      state.levelSelectPausedTimer = false;
+      state.levelSelectPausedAt = null;
+      renderTimer();
+    }
+    canvas.focus({ preventScroll: true });
+  }
+
+  function selectLevel(level) {
+    if (level === 2 && !state.completedLevels.has(1)) return;
+    state.level = level;
+    levelSelectOverlay.hidden = true;
+    startRound();
+  }
 
   function formatTime(milliseconds) {
     const totalSeconds = Math.ceil(milliseconds / 1000);
@@ -155,13 +263,16 @@
     state.result = "playing";
     state.deadline = Date.now() + ROUND_TIME_MS;
     state.remainingTimeMs = ROUND_TIME_MS;
+    state.levelSelectPausedTimer = false;
+    state.levelSelectPausedAt = null;
     gameOverOverlay.hidden = true;
+    levelSelectOverlay.hidden = true;
     renderTimer();
     state.round += 1;
-    levelButtons.forEach((button, index) => {
-      button.setAttribute("aria-pressed", String(state.level === index + 1));
-    });
     roundElement.textContent = String(state.round).padStart(2, "0");
+    roundCaption.textContent = state.level === 1
+      ? "Amber foundations · two nodes"
+      : "Resin caverns · three nodes";
     liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Actual ${columnSumExpression()}; target ${targetSumExpression()}.`;
     draw();
     canvas.focus({ preventScroll: true });
@@ -271,7 +382,8 @@
   }
 
   function updateResinDrip(time) {
-    if (state.level !== 2 || state.result === "correct" || state.result === "gameover") return;
+    if (state.level !== 2 || state.result === "correct" || state.result === "gameover" ||
+        state.levelSelectPausedTimer) return;
 
     if (state.resinDrip === null) {
       if (time < state.nextResinDripAt) return;
@@ -368,7 +480,7 @@
     if (state.result === "gameover") return;
     state.keyboardDragging = false;
     if (state.result === "correct") {
-      startRound();
+      showLevelSelect();
       return;
     }
 
@@ -378,6 +490,8 @@
       state.resinDrip = null;
       state.score += 100 + Math.min(state.streak, 10) * 10;
       state.streak += 1;
+      state.completedLevels.add(state.level);
+      saveLevelProgress();
       scoreElement.textContent = String(state.score);
       streakElement.textContent = String(state.streak);
       liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
@@ -388,6 +502,7 @@
       liveStatus.textContent = `Not quite. Actual ${columnSumExpression()}; required ${targetSumExpression()}. Adjust the unbalanced columns and try again.`;
     }
     draw();
+    if (state.result === "correct") showLevelSelect();
   }
 
   function roundedRect(x, y, width, height, radius) {
@@ -1458,17 +1573,34 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  openLevelSelectButton.addEventListener("click", showLevelSelect);
+  closeLevelSelectButton.addEventListener("click", hideLevelSelect);
+  level1Button.addEventListener("click", () => selectLevel(1));
+  level2Button.addEventListener("click", () => selectLevel(2));
   gameOverRetryButton.addEventListener("click", startRound);
   gameOverOverlay.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     event.preventDefault();
     gameOverRetryButton.focus();
   });
-  levelButtons.forEach((button, index) => {
-    button.addEventListener("click", () => {
-      state.level = index + 1;
-      startRound();
-    });
+  levelSelectOverlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hideLevelSelect();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusableButtons = [closeLevelSelectButton, level1Button, level2Button]
+      .filter((button) => !button.hidden && !button.disabled);
+    const firstButton = focusableButtons[0];
+    const lastButton = focusableButtons[focusableButtons.length - 1];
+    if (event.shiftKey && document.activeElement === firstButton) {
+      event.preventDefault();
+      lastButton.focus();
+    } else if (!event.shiftKey && document.activeElement === lastButton) {
+      event.preventDefault();
+      firstButton.focus();
+    }
   });
   window.addEventListener("resize", resizeCanvas);
   document.addEventListener("visibilitychange", () => {
@@ -1476,7 +1608,7 @@
   });
 
   resizeCanvas();
-  startRound();
+  showLevelSelect();
   if (!reducedMotion) window.requestAnimationFrame(animate);
   else window.setInterval(() => {
     const expired = updateTimer();

@@ -54,22 +54,17 @@
         <section class="game-card" aria-label="Amber Abacus game">
           <div class="round-bar">
             <div class="round-label">
-              <span class="round-index">ROUND <span id="round">01</span></span>
-              <span class="round-caption">Set the amber beads</span>
+              <span class="round-index">ROUND <span id="round">00</span></span>
+              <span class="round-caption" id="round-caption">Choose a level to begin</span>
             </div>
-            <div class="level-switch" role="group" aria-label="Choose puzzle level">
-              <button class="level-button" id="level-1" type="button" aria-pressed="true"
-                title="Level 1 uses two connected nodes">
-                LEVEL 1 <span>2 NODES</span>
+            <div class="round-actions">
+              <button class="text-button" id="open-level-select" type="button" aria-haspopup="dialog">
+                Choose level
               </button>
-              <button class="level-button" id="level-2" type="button" aria-pressed="false"
-                title="Level 2 uses three connected nodes">
-                LEVEL 2 <span>3 NODES</span>
+              <button class="text-button" id="new-round" type="button" aria-label="Start a new round">
+                <span aria-hidden="true">↻</span> New round
               </button>
             </div>
-            <button class="text-button" id="new-round" type="button" aria-label="Start a new round">
-              <span aria-hidden="true">↻</span> New round
-            </button>
           </div>
 
           <canvas id="game-canvas" width="960" height="580" tabindex="0"
@@ -85,6 +80,40 @@
               <button class="check-button" id="game-over-retry" type="button">
                 Try another round <span aria-hidden="true">↗</span>
               </button>
+            </section>
+          </div>
+
+          <div class="level-select-overlay" id="level-select-overlay">
+            <section class="level-select-panel" role="dialog" aria-modal="true" aria-labelledby="level-select-title">
+              <button class="level-select-close" id="close-level-select" type="button" hidden>
+                Return to game <span aria-hidden="true">×</span>
+              </button>
+              <p class="level-select-kicker">CHOOSE YOUR PATH</p>
+              <h2 class="level-select-title" id="level-select-title">Select a level</h2>
+              <p class="level-select-intro">Complete each challenge to open the next part of the cavern.</p>
+              <div class="level-card-grid" role="group" aria-label="Available levels">
+                <button class="level-card" id="level-1" type="button">
+                  <span class="level-card-meta">
+                    <span class="level-card-number">LEVEL 1</span>
+                    <span class="level-card-status" id="level-1-status">AVAILABLE</span>
+                  </span>
+                  <strong class="level-card-title">Amber Foundations</strong>
+                  <span class="level-card-description">Balance tens and ones across two resin nodes before the ledger locks.</span>
+                  <span class="level-card-action" id="level-1-action">Start Level 1</span>
+                </button>
+                <button class="level-card" id="level-2" type="button" disabled>
+                  <span class="level-card-meta">
+                    <span class="level-card-number">LEVEL 2</span>
+                    <span class="level-card-status" id="level-2-status">LOCKED</span>
+                  </span>
+                  <strong class="level-card-title">Resin Caverns</strong>
+                  <span class="level-card-description">Solve with three place-value nodes while dodging falling resin and shifting conveyors.</span>
+                  <span class="level-card-action" id="level-2-action">Complete Level 1 to unlock</span>
+                </button>
+              </div>
+              <p class="level-progress-note" id="level-progress-note" hidden>
+                Progress storage is unavailable. Unlocks will last only for this page session.
+              </p>
             </section>
           </div>
 
