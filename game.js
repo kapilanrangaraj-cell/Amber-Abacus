@@ -4,8 +4,12 @@
   const WIDTH = 960;
   const HEIGHT = 580;
   const FRAME_INTERVAL = 1000 / 24;
-  const ROD_X = [350, 480, 610];
-  const ROD_LABELS = ["HUNDREDS", "TENS", "ONES"];
+  const NODE_Y = 346;
+  const NODE_RADIUS = 65;
+  const BEAD_RING_RADIUS = 50;
+  const BEAD_RADIUS = 7;
+  const BEAD_COUNT = 9;
+  const NODE_LABELS = ["HUNDREDS", "TENS", "ONES"];
   const canvas = document.getElementById("game-canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -16,6 +20,10 @@
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
+  const levelButtons = [
+    document.getElementById("level-1"),
+    document.getElementById("level-2")
+  ];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const particles = Array.from({ length: 48 }, (_, index) => ({
     x: (index * 197 + 37) % WIDTH,
@@ -28,9 +36,10 @@
   let lastFrameTime = 0;
 
   const state = {
+    level: 1,
     answer: 0,
-    digits: [0, 0, 0],
-    selectedRod: 2,
+    digits: [0, 0],
+    selectedNode: 1,
     score: 0,
     streak: 0,
     round: 0,
@@ -45,8 +54,10 @@
   }
 
   function startRound() {
-    const first = Math.floor(Math.random() * 80) + 10;
-    const second = Math.floor(Math.random() * 80) + 10;
+    const minOperand = state.level === 1 ? 1 : 10;
+    const operandRange = state.level === 1 ? 9 : 90;
+    const first = Math.floor(Math.random() * operandRange) + minOperand;
+    const second = Math.floor(Math.random() * operandRange) + minOperand;
     const subtract = Math.random() < 0.35;
 
     if (subtract) {
@@ -57,25 +68,39 @@
       state.equation = `${first} + ${second}`;
     }
 
-    state.digits = [0, 0, 0];
-    state.selectedRod = 2;
+    state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
+    state.selectedNode = state.digits.length - 1;
     state.result = "playing";
     state.round += 1;
+    levelButtons.forEach((button, index) => {
+      button.setAttribute("aria-pressed", String(state.level === index + 1));
+    });
     roundElement.textContent = String(state.round).padStart(2, "0");
-    liveStatus.textContent = `Round ${state.round}. Solve ${state.equation}. Set the abacus and check your answer.`;
+    liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Set the node beads and check your answer.`;
     draw();
     canvas.focus({ preventScroll: true });
   }
 
-  function setDigit(rod, amount) {
+  function nodeCenters() {
+    return state.digits.length === 2 ? [380, 580] : [310, 480, 650];
+  }
+
+  function setDigit(node, amount) {
     if (state.result === "correct") return;
-    state.selectedRod = rod;
-    state.digits[rod] = (state.digits[rod] + amount + 10) % 10;
+    state.selectedNode = node;
+    state.digits[node] = (state.digits[node] + amount + 10) % 10;
+    draw();
+  }
+
+  function setDigitValue(node, value) {
+    if (state.result === "correct") return;
+    state.selectedNode = node;
+    state.digits[node] = clamp(value, 0, 9);
     draw();
   }
 
   function currentValue() {
-    return state.digits[0] * 100 + state.digits[1] * 10 + state.digits[2];
+    return state.digits.reduce((value, digit) => value * 10 + digit, 0);
   }
 
   function checkAnswer() {
@@ -111,38 +136,6 @@
     context.textAlign = align || "center";
     context.textBaseline = "middle";
     context.fillText(text, x, y);
-  }
-
-  function drawBead(x, y, active, selected) {
-    const gradient = context.createLinearGradient(x - 21, y - 10, x + 17, y + 13);
-    if (active) {
-      gradient.addColorStop(0, selected ? "#ffd384" : "#f6c26c");
-      gradient.addColorStop(0.52, selected ? "#d9973e" : "#cd8d37");
-      gradient.addColorStop(1, "#8c5425");
-    } else {
-      gradient.addColorStop(0, "#857051");
-      gradient.addColorStop(0.5, "#554634");
-      gradient.addColorStop(1, "#342b21");
-    }
-
-    context.save();
-    if (active && selected) {
-      context.shadowColor = "rgba(231, 164, 67, 0.5)";
-      context.shadowBlur = 13;
-    }
-    roundedRect(x - 19, y - 9, 38, 18, 8);
-    context.fillStyle = gradient;
-    context.fill();
-    context.shadowBlur = 0;
-    context.strokeStyle = active ? "rgba(255, 224, 169, 0.42)" : "rgba(226, 205, 166, 0.11)";
-    context.lineWidth = 1;
-    context.stroke();
-    context.beginPath();
-    context.moveTo(x - 10, y - 4);
-    context.quadraticCurveTo(x, y - 7, x + 10, y - 4);
-    context.strokeStyle = active ? "rgba(255, 244, 215, 0.28)" : "rgba(255, 255, 255, 0.05)";
-    context.stroke();
-    context.restore();
   }
 
   function drawCavernBackdrop() {
@@ -594,78 +587,123 @@
   }
 
   function drawAbacus() {
-    const beamY = 341;
-
     context.save();
-    context.strokeStyle = "rgba(236, 177, 91, 0.11)";
-    context.lineWidth = 1;
-    context.beginPath();
-    context.moveTo(255, 210);
-    context.lineTo(705, 210);
-    context.moveTo(255, 458);
-    context.lineTo(705, 458);
-    context.stroke();
-
-    roundedRect(233, 239, 494, 200, 15);
-    context.fillStyle = "rgba(20, 16, 12, 0.88)";
+    const plaque = context.createLinearGradient(0, 245, 0, 441);
+    plaque.addColorStop(0, "rgba(58, 43, 29, 0.97)");
+    plaque.addColorStop(0.16, "rgba(32, 25, 19, 0.97)");
+    plaque.addColorStop(1, "rgba(17, 15, 13, 0.98)");
+    roundedRect(215, 242, 530, 202, 18);
+    context.fillStyle = plaque;
     context.fill();
-    context.strokeStyle = "rgba(223, 177, 103, 0.17)";
+    context.strokeStyle = "rgba(245, 198, 129, 0.36)";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    roundedRect(224, 251, 512, 184, 12);
+    context.strokeStyle = "rgba(207, 151, 77, 0.16)";
     context.lineWidth = 1;
     context.stroke();
+    drawText("CONNECTED RESIN NODES", 480, 218, "8px 'DM Mono', monospace", "#c89a5c");
 
-    const wood = context.createLinearGradient(0, beamY - 12, 0, beamY + 13);
-    wood.addColorStop(0, "#d5a25c");
-    wood.addColorStop(0.5, "#a46d35");
-    wood.addColorStop(1, "#684320");
-    roundedRect(245, beamY - 11, 470, 22, 6);
-    context.fillStyle = wood;
-    context.fill();
-    context.strokeStyle = "rgba(255, 223, 167, 0.48)";
+    const centers = nodeCenters();
+    const track = context.createLinearGradient(centers[0], NODE_Y, centers[centers.length - 1], NODE_Y);
+    track.addColorStop(0, "#8d572b");
+    track.addColorStop(0.5, "#f1bd6b");
+    track.addColorStop(1, "#8d572b");
+    context.beginPath();
+    context.moveTo(centers[0], NODE_Y);
+    context.lineTo(centers[centers.length - 1], NODE_Y);
+    context.strokeStyle = "rgba(9, 8, 7, 0.94)";
+    context.lineWidth = 13;
+    context.lineCap = "round";
     context.stroke();
     context.beginPath();
-    context.moveTo(253, beamY - 6);
-    context.lineTo(707, beamY - 6);
-    context.strokeStyle = "rgba(255, 238, 198, 0.21)";
+    context.moveTo(centers[0], NODE_Y);
+    context.lineTo(centers[centers.length - 1], NODE_Y);
+    context.strokeStyle = track;
+    context.lineWidth = 4;
+    context.shadowColor = "rgba(244, 170, 72, 0.78)";
+    context.shadowBlur = 12;
     context.stroke();
+    context.shadowBlur = 0;
 
-    ROD_X.forEach((x, index) => {
-      const selected = index === state.selectedRod && state.result !== "correct";
+    const labelOffset = NODE_LABELS.length - centers.length;
+    centers.forEach((x, index) => {
+      const selected = index === state.selectedNode && state.result !== "correct";
       const digit = state.digits[index];
+      const centerGlow = context.createRadialGradient(x, NODE_Y, 5, x, NODE_Y, NODE_RADIUS);
+      centerGlow.addColorStop(0, selected ? "rgba(165, 94, 31, 0.52)" : "rgba(105, 68, 34, 0.43)");
+      centerGlow.addColorStop(0.72, "rgba(37, 27, 19, 0.98)");
+      centerGlow.addColorStop(1, "rgba(17, 14, 12, 0.99)");
+
       context.beginPath();
-      context.moveTo(x, 263);
-      context.lineTo(x, 417);
-      context.strokeStyle = "rgba(217, 180, 122, 0.38)";
-      context.lineWidth = 3;
-      context.stroke();
-      context.beginPath();
-      context.arc(x, 265, 3, 0, Math.PI * 2);
-      context.fillStyle = "#987247";
-      context.fill();
-
-      drawBead(x, digit >= 5 ? 325 : 285, digit >= 5, selected);
-      for (let bead = 0; bead < 4; bead += 1) {
-        const active = bead < digit % 5;
-        const y = active ? 357 + bead * 17 : 382 + bead * 15;
-        drawBead(x, y, active, selected);
-      }
-
-      drawText(ROD_LABELS[index], x, 193, "9px 'DM Mono', monospace",
-        selected ? "#e5ad5e" : "#8a8072");
-
+      context.arc(x, NODE_Y, NODE_RADIUS, 0, Math.PI * 2);
+      context.fillStyle = centerGlow;
       if (selected) {
-        context.beginPath();
-        context.arc(x, 463, 3, 0, Math.PI * 2);
-        context.fillStyle = "#e6a94f";
-        context.fill();
+        context.shadowColor = "rgba(244, 173, 74, 0.64)";
+        context.shadowBlur = 20;
       }
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = selected ? "rgba(255, 202, 119, 0.92)" : "rgba(188, 135, 72, 0.62)";
+      context.lineWidth = selected ? 2 : 1.5;
+      context.stroke();
+
+      context.beginPath();
+      context.arc(x, NODE_Y, 39, 0, Math.PI * 2);
+      context.strokeStyle = "rgba(245, 195, 119, 0.19)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      drawText(NODE_LABELS[labelOffset + index], x, 266,
+        "8px 'DM Mono', monospace", selected ? "#f5c779" : "#b29a7a");
+      drawText(String(digit), x, NODE_Y + 1,
+        "30px 'DM Mono', monospace", state.result === "correct" ? "#ffcd76" : "#f2e5cf");
+      drawText(`${digit} / 9`, x, 421, "8px 'DM Mono', monospace",
+        selected ? "#d9a65e" : "#8e7c64");
+
+      for (let bead = 0; bead < BEAD_COUNT; bead += 1) {
+        const angle = -Math.PI / 2 + bead * Math.PI * 2 / BEAD_COUNT;
+        const beadX = x + Math.cos(angle) * BEAD_RING_RADIUS;
+        const beadY = NODE_Y + Math.sin(angle) * BEAD_RING_RADIUS;
+        const active = bead < digit;
+        const resin = context.createRadialGradient(beadX - 2, beadY - 3, 0.5, beadX, beadY, BEAD_RADIUS + 1);
+        if (active) {
+          resin.addColorStop(0, "#fff0bc");
+          resin.addColorStop(0.3, "#f6bd63");
+          resin.addColorStop(1, "#b66527");
+        } else {
+          resin.addColorStop(0, "#91734e");
+          resin.addColorStop(0.58, "#55412d");
+          resin.addColorStop(1, "#30251a");
+        }
+
+        context.beginPath();
+        context.arc(beadX, beadY, BEAD_RADIUS, 0, Math.PI * 2);
+        context.fillStyle = resin;
+        if (active && selected) {
+          context.shadowColor = "rgba(255, 174, 64, 0.95)";
+          context.shadowBlur = 10;
+        }
+        context.fill();
+        context.shadowBlur = 0;
+        context.strokeStyle = active ? "rgba(255, 226, 164, 0.86)" : "rgba(226, 197, 154, 0.3)";
+        context.lineWidth = 1;
+        context.stroke();
+      }
+
+      context.beginPath();
+      context.arc(x, NODE_Y, 2, 0, Math.PI * 2);
+      context.fillStyle = "#ffe0a2";
+      context.fill();
     });
 
     context.restore();
-    drawText("CURRENT VALUE", 480, 486, "8px 'DM Mono', monospace", "#82796d");
+    drawText("RESIN COUNT", 480, 488, "8px 'DM Mono', monospace", "#b79460");
     drawText(String(currentValue()).padStart(3, "0"), 480, 516,
-      "24px 'DM Mono', monospace", state.result === "correct" ? "#f2bd66" : "#eee5d7");
-    drawText("Each rod is a place value · one upper bead = 5 · lower beads = 1 each",
-      480, 554, "10px 'DM Sans', sans-serif", "#887f73");
+      "24px 'DM Mono', monospace", state.result === "correct" ? "#ffd078" : "#f1e2ca");
+    drawText("Click a bead to set its count · click a node to add one · shift-click to subtract",
+      480, 554, "10px 'DM Sans', sans-serif", "#a49177");
   }
 
   function draw(time) {
@@ -715,15 +753,28 @@
 
   canvas.addEventListener("pointerdown", (event) => {
     const point = canvasPoint(event);
-    if (point.y < 180 || point.y > 455) return;
-    const nearestRod = ROD_X.reduce((closest, x, index) =>
-      Math.abs(x - point.x) < Math.abs(ROD_X[closest] - point.x) ? index : closest, 0);
-    if (Math.abs(ROD_X[nearestRod] - point.x) > 65) return;
+    if (point.y < NODE_Y - NODE_RADIUS - 16 || point.y > NODE_Y + NODE_RADIUS + 16) return;
+    const centers = nodeCenters();
+    const nearestNode = centers.reduce((closest, x, index) =>
+      Math.abs(x - point.x) < Math.abs(centers[closest] - point.x) ? index : closest, 0);
+    if (Math.abs(centers[nearestNode] - point.x) > NODE_RADIUS + 14) return;
 
     canvas.focus({ preventScroll: true });
-    state.selectedRod = nearestRod;
-    if (state.result !== "correct") setDigit(nearestRod, event.shiftKey ? -1 : 1);
-    else draw();
+    state.selectedNode = nearestNode;
+
+    const dx = point.x - centers[nearestNode];
+    const dy = point.y - NODE_Y;
+    const beadDistance = Math.hypot(dx, dy);
+    if (Math.abs(beadDistance - BEAD_RING_RADIUS) <= BEAD_RADIUS + 6) {
+      let angle = Math.atan2(dy, dx) + Math.PI / 2;
+      if (angle < 0) angle += Math.PI * 2;
+      const bead = Math.round(angle / (Math.PI * 2 / BEAD_COUNT)) % BEAD_COUNT;
+      setDigitValue(nearestNode, event.shiftKey ? bead : bead + 1);
+    } else if (state.result !== "correct") {
+      setDigit(nearestNode, event.shiftKey ? -1 : 1);
+    } else {
+      draw();
+    }
   });
 
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -731,11 +782,11 @@
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       const direction = event.key === "ArrowLeft" ? -1 : 1;
-      state.selectedRod = (state.selectedRod + direction + 3) % 3;
+      state.selectedNode = (state.selectedNode + direction + state.digits.length) % state.digits.length;
       draw();
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
-      setDigit(state.selectedRod, event.key === "ArrowUp" ? 1 : -1);
+      setDigit(state.selectedNode, event.key === "ArrowUp" ? 1 : -1);
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       checkAnswer();
@@ -744,6 +795,12 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  levelButtons.forEach((button, index) => {
+    button.addEventListener("click", () => {
+      state.level = index + 1;
+      startRound();
+    });
+  });
   window.addEventListener("resize", resizeCanvas);
 
   resizeCanvas();
