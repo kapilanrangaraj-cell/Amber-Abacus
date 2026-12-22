@@ -3,6 +3,7 @@
 (() => {
   const WIDTH = 960;
   const HEIGHT = 580;
+  const FRAME_INTERVAL = 1000 / 24;
   const ROD_X = [350, 480, 610];
   const ROD_LABELS = ["HUNDREDS", "TENS", "ONES"];
   const canvas = document.getElementById("game-canvas");
@@ -15,6 +16,16 @@
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const particles = Array.from({ length: 48 }, (_, index) => ({
+    x: (index * 197 + 37) % WIDTH,
+    y: (index * 113 + 61) % HEIGHT,
+    radius: index % 8 === 0 ? 1.8 : 0.8 + (index % 3) * 0.25,
+    phase: index * 1.73,
+    speed: 5 + (index % 7) * 2,
+    drift: 3 + (index % 5) * 2
+  }));
+  let lastFrameTime = 0;
 
   const state = {
     answer: 0,
@@ -241,6 +252,9 @@
     drawTrilobite(841, 407, 0.7);
     drawFernFossil(104, 435, 0.8, 1);
     drawFernFossil(851, 434, 0.82, -1);
+    drawCrystalCluster(190, 363, 0.82, 1);
+    drawCrystalCluster(770, 359, 0.86, -1);
+    drawAncientPlatform();
 
     for (let i = 0; i < 76; i += 1) {
       const x = (i * 137 + 41) % WIDTH;
@@ -260,6 +274,179 @@
     vignette.addColorStop(1, "rgba(5, 5, 5, 0.28)");
     context.fillStyle = vignette;
     context.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function drawAncientPlatform() {
+    const stone = context.createLinearGradient(0, 236, 0, 476);
+    stone.addColorStop(0, "#65503a");
+    stone.addColorStop(0.18, "#43372a");
+    stone.addColorStop(0.6, "#30281f");
+    stone.addColorStop(1, "#171411");
+
+    [[205, 250, 239, 442], [721, 250, 755, 442]].forEach(([left, top, right, bottom]) => {
+      context.save();
+      context.beginPath();
+      context.moveTo(left + 8, top);
+      context.lineTo(right - 5, top + 5);
+      context.lineTo(right, bottom - 9);
+      context.lineTo(right - 8, bottom);
+      context.lineTo(left, bottom - 5);
+      context.closePath();
+      context.fillStyle = stone;
+      context.fill();
+      context.strokeStyle = "rgba(227, 184, 122, 0.24)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(left + 4, top + 14);
+      context.lineTo(right - 5, top + 17);
+      context.moveTo(left + 2, bottom - 13);
+      context.lineTo(right - 5, bottom - 16);
+      context.strokeStyle = "rgba(237, 191, 122, 0.31)";
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(left + 5, top + 34);
+      context.lineTo(left + 12, top + 48);
+      context.lineTo(left + 7, top + 63);
+      context.strokeStyle = "rgba(14, 11, 9, 0.7)";
+      context.lineWidth = 2;
+      context.stroke();
+
+      context.beginPath();
+      context.arc((left + right) / 2, top + 28, 3, 0, Math.PI * 2);
+      context.fillStyle = "rgba(239, 189, 113, 0.62)";
+      context.shadowColor = "rgba(221, 148, 57, 0.7)";
+      context.shadowBlur = 9;
+      context.fill();
+      context.restore();
+    });
+
+    context.save();
+    context.shadowColor = "rgba(0, 0, 0, 0.62)";
+    context.shadowBlur = 19;
+    context.beginPath();
+    context.moveTo(193, 434);
+    context.lineTo(767, 434);
+    context.lineTo(750, 456);
+    context.lineTo(210, 456);
+    context.closePath();
+    context.fillStyle = stone;
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(242, 194, 123, 0.7)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.beginPath();
+    context.moveTo(210, 456);
+    context.lineTo(750, 456);
+    context.lineTo(735, 470);
+    context.lineTo(225, 470);
+    context.closePath();
+    context.fillStyle = "#211b15";
+    context.fill();
+    context.strokeStyle = "rgba(215, 164, 94, 0.37)";
+    context.lineWidth = 1;
+    context.stroke();
+
+    for (let x = 245; x <= 715; x += 78) {
+      context.beginPath();
+      context.moveTo(x, 442);
+      context.lineTo(x + 5, 446);
+      context.lineTo(x + 2, 451);
+      context.strokeStyle = "rgba(26, 19, 13, 0.72)";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+
+    context.restore();
+  }
+
+  function drawCrystalCluster(x, y, scale, direction) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale * direction, scale);
+
+    const crystals = [
+      { x: -18, height: 39, width: 15 },
+      { x: 1, height: 63, width: 19 },
+      { x: 22, height: 32, width: 14 }
+    ];
+
+    crystals.forEach((crystal, index) => {
+      const { x: crystalX, height, width } = crystal;
+      context.beginPath();
+      context.moveTo(crystalX - width, 15);
+      context.lineTo(crystalX - width * 0.64, -height * 0.62);
+      context.lineTo(crystalX, -height);
+      context.lineTo(crystalX + width * 0.76, -height * 0.52);
+      context.lineTo(crystalX + width, 15);
+      context.closePath();
+      const facet = context.createLinearGradient(crystalX - width, -height / 2, crystalX + width, 0);
+      facet.addColorStop(0, "rgba(123, 62, 24, 0.91)");
+      facet.addColorStop(0.38, index === 1 ? "rgba(255, 190, 78, 0.96)" : "rgba(219, 140, 46, 0.88)");
+      facet.addColorStop(1, "rgba(116, 54, 22, 0.94)");
+      context.fillStyle = facet;
+      context.shadowColor = "rgba(246, 157, 48, 0.78)";
+      context.shadowBlur = index === 1 ? 20 : 13;
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = "rgba(255, 215, 143, 0.73)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(crystalX - width * 0.64, -height * 0.62);
+      context.lineTo(crystalX, -height);
+      context.lineTo(crystalX + width * 0.12, 9);
+      context.closePath();
+      context.fillStyle = "rgba(255, 218, 145, 0.33)";
+      context.fill();
+    });
+
+    context.beginPath();
+    context.ellipse(1, 15, 42, 9, 0, 0, Math.PI * 2);
+    context.fillStyle = "#31251a";
+    context.strokeStyle = "rgba(219, 167, 97, 0.52)";
+    context.lineWidth = 1;
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+
+  function drawAtmosphericParticles(time) {
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    particles.forEach((particle) => {
+      const x = particle.x + Math.sin(time * 0.00032 + particle.phase) * particle.drift;
+      const y = ((particle.y - time * particle.speed / 1000) % HEIGHT + HEIGHT) % HEIGHT;
+      const overBoard = x > 215 && x < 745 && y > 205 && y < 474;
+      const overPuzzleText = x > 300 && x < 660 && y < 175;
+      const overValueText = x > 350 && x < 610 && y > 478;
+      if (overBoard || overPuzzleText || overValueText) return;
+
+      const shimmer = 0.45 + (Math.sin(time * 0.0012 + particle.phase) + 1) * 0.25;
+      context.globalAlpha = shimmer;
+      context.beginPath();
+      context.arc(x, y, particle.radius, 0, Math.PI * 2);
+      context.fillStyle = particle.radius > 1.5 ? "#ffd78b" : "#eab05b";
+      context.shadowColor = "rgba(255, 171, 63, 0.85)";
+      context.shadowBlur = particle.radius > 1.5 ? 10 : 5;
+      context.fill();
+
+      if (particle.radius > 1.5) {
+        context.beginPath();
+        context.moveTo(x - 4, y);
+        context.lineTo(x + 4, y);
+        context.moveTo(x, y - 4);
+        context.lineTo(x, y + 4);
+        context.strokeStyle = "rgba(255, 219, 157, 0.72)";
+        context.lineWidth = 0.7;
+        context.stroke();
+      }
+    });
+    context.restore();
   }
 
   function drawAmberGeode(x, y, scale) {
@@ -481,8 +668,9 @@
       480, 554, "10px 'DM Sans', sans-serif", "#887f73");
   }
 
-  function draw() {
+  function draw(time) {
     if (!context) return;
+    const frameTime = time === undefined ? performance.now() : time;
     context.clearRect(0, 0, WIDTH, HEIGHT);
     drawCavernBackdrop();
 
@@ -506,6 +694,15 @@
     }
 
     drawAbacus();
+    drawAtmosphericParticles(frameTime);
+  }
+
+  function animate(time) {
+    if (time - lastFrameTime >= FRAME_INTERVAL) {
+      draw(time);
+      lastFrameTime = time;
+    }
+    if (!reducedMotion) window.requestAnimationFrame(animate);
   }
 
   function canvasPoint(event) {
@@ -551,4 +748,5 @@
 
   resizeCanvas();
   startRound();
+  if (!reducedMotion) window.requestAnimationFrame(animate);
 })();
