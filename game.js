@@ -6,6 +6,8 @@
   const ROD_X = [350, 480, 610];
   const ROD_LABELS = ["HUNDREDS", "TENS", "ONES"];
   const canvas = document.getElementById("game-canvas");
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
   const context = canvas.getContext("2d");
   const scoreElement = document.getElementById("score");
   const streakElement = document.getElementById("streak");
@@ -28,11 +30,6 @@
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
   function resizeCanvas() {
-    const bounds = canvas.getBoundingClientRect();
-    const pixelRatio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(bounds.width * pixelRatio);
-    canvas.height = Math.round(bounds.height * pixelRatio);
-    context.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     draw();
   }
 
@@ -137,9 +134,280 @@
     context.restore();
   }
 
+  function drawCavernBackdrop() {
+    const stone = context.createLinearGradient(0, 0, 0, HEIGHT);
+    stone.addColorStop(0, "#17110e");
+    stone.addColorStop(0.52, "#211810");
+    stone.addColorStop(1, "#100e0c");
+    context.fillStyle = stone;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const amberGlow = context.createRadialGradient(480, 316, 12, 480, 316, 430);
+    amberGlow.addColorStop(0, "rgba(151, 87, 30, 0.19)");
+    amberGlow.addColorStop(0.56, "rgba(99, 53, 20, 0.1)");
+    amberGlow.addColorStop(1, "rgba(21, 14, 10, 0)");
+    context.fillStyle = amberGlow;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+
+    context.save();
+    context.globalAlpha = 0.9;
+    const walls = context.createLinearGradient(0, 0, WIDTH, 0);
+    walls.addColorStop(0, "#0e0c0b");
+    walls.addColorStop(0.14, "#251a12");
+    walls.addColorStop(0.5, "rgba(50, 31, 17, 0.12)");
+    walls.addColorStop(0.86, "#241911");
+    walls.addColorStop(1, "#0d0b0a");
+    context.fillStyle = walls;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(120, 0);
+    context.bezierCurveTo(95, 57, 145, 105, 117, 164);
+    context.bezierCurveTo(95, 222, 146, 268, 116, 324);
+    context.bezierCurveTo(91, 379, 130, 437, 107, 488);
+    context.lineTo(0, 530);
+    context.closePath();
+    context.moveTo(WIDTH, 0);
+    context.lineTo(840, 0);
+    context.bezierCurveTo(861, 59, 813, 114, 845, 171);
+    context.bezierCurveTo(872, 231, 821, 280, 850, 341);
+    context.bezierCurveTo(876, 397, 832, 451, 856, 507);
+    context.lineTo(WIDTH, 542);
+    context.closePath();
+    context.fill("evenodd");
+
+    const ceiling = context.createLinearGradient(0, 0, 0, 105);
+    ceiling.addColorStop(0, "#0d0b0a");
+    ceiling.addColorStop(1, "rgba(29, 19, 13, 0)");
+    context.fillStyle = ceiling;
+    context.fillRect(0, 0, WIDTH, 108);
+
+    const floor = context.createLinearGradient(0, 475, 0, HEIGHT);
+    floor.addColorStop(0, "rgba(28, 19, 13, 0)");
+    floor.addColorStop(1, "#100d0b");
+    context.fillStyle = floor;
+    context.fillRect(0, 468, WIDTH, 112);
+
+    const stalactites = [
+      [174, 0, 25, 45], [252, 0, 17, 32], [704, 0, 22, 38], [786, 0, 30, 53],
+      [877, 0, 23, 42], [58, 0, 16, 29]
+    ];
+    stalactites.forEach(([x, y, width, length], index) => {
+      context.beginPath();
+      context.moveTo(x - width, y);
+      context.lineTo(x + width, y);
+      context.lineTo(x + width * 0.45, y + length * 0.62);
+      context.quadraticCurveTo(x, y + length, x - width * 0.4, y + length * 0.7);
+      context.closePath();
+      context.fillStyle = index % 2 ? "#20170f" : "#1a130f";
+      context.fill();
+      context.beginPath();
+      context.moveTo(x - width * 0.46, y + 3);
+      context.lineTo(x, y + length * 0.76);
+      context.strokeStyle = "rgba(173, 112, 52, 0.17)";
+      context.lineWidth = 1;
+      context.stroke();
+    });
+
+    const veins = [
+      [[7, 136], [34, 155], [19, 187], [52, 205]],
+      [[950, 116], [921, 146], [942, 181], [908, 208]],
+      [[8, 398], [39, 379], [24, 350], [50, 331]],
+      [[951, 397], [921, 373], [941, 344], [909, 320]],
+      [[107, 538], [138, 520], [153, 540], [181, 521]],
+      [[854, 536], [823, 515], [798, 539], [779, 521]]
+    ];
+    veins.forEach((points, index) => {
+      context.beginPath();
+      context.moveTo(points[0][0], points[0][1]);
+      context.lineTo(points[1][0], points[1][1]);
+      context.lineTo(points[2][0], points[2][1]);
+      context.lineTo(points[3][0], points[3][1]);
+      context.strokeStyle = index < 4 ? "rgba(238, 158, 55, 0.58)" : "rgba(238, 158, 55, 0.35)";
+      context.lineWidth = index < 4 ? 2 : 1.5;
+      context.shadowColor = "rgba(222, 132, 38, 0.85)";
+      context.shadowBlur = 12;
+      context.stroke();
+      context.shadowBlur = 0;
+      context.strokeStyle = "rgba(255, 216, 139, 0.47)";
+      context.lineWidth = 0.7;
+      context.stroke();
+    });
+
+    drawAmberGeode(83, 242, 0.9);
+    drawAmberGeode(881, 222, 0.82);
+    drawAmmonite(127, 301, 53, 1);
+    drawAmmonite(835, 287, 62, -1);
+    drawTrilobite(126, 181, 0.78);
+    drawTrilobite(841, 407, 0.7);
+    drawFernFossil(104, 435, 0.8, 1);
+    drawFernFossil(851, 434, 0.82, -1);
+
+    for (let i = 0; i < 76; i += 1) {
+      const x = (i * 137 + 41) % WIDTH;
+      const y = (i * 83 + 29) % HEIGHT;
+      const edgeFade = Math.min(x, WIDTH - x) / 210;
+      if (edgeFade < 0.8 || i % 5 === 0) {
+        context.beginPath();
+        context.arc(x, y, i % 9 === 0 ? 1.2 : 0.65, 0, Math.PI * 2);
+        context.fillStyle = `rgba(242, 182, 91, ${0.08 + (i % 4) * 0.025})`;
+        context.fill();
+      }
+    }
+
+    context.restore();
+    const vignette = context.createRadialGradient(480, 280, 205, 480, 280, 570);
+    vignette.addColorStop(0, "rgba(7, 6, 5, 0)");
+    vignette.addColorStop(1, "rgba(5, 5, 5, 0.28)");
+    context.fillStyle = vignette;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function drawAmberGeode(x, y, scale) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.beginPath();
+    context.moveTo(-24, -23);
+    context.lineTo(-8, -39);
+    context.lineTo(14, -32);
+    context.lineTo(30, -10);
+    context.lineTo(22, 17);
+    context.lineTo(2, 34);
+    context.lineTo(-20, 23);
+    context.lineTo(-34, 3);
+    context.closePath();
+    const amber = context.createRadialGradient(-4, -10, 2, 0, 0, 42);
+    amber.addColorStop(0, "rgba(255, 202, 105, 0.94)");
+    amber.addColorStop(0.35, "rgba(228, 145, 44, 0.76)");
+    amber.addColorStop(1, "rgba(111, 58, 24, 0.53)");
+    context.fillStyle = amber;
+    context.shadowColor = "rgba(220, 126, 34, 0.72)";
+    context.shadowBlur = 21;
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(255, 220, 151, 0.68)";
+    context.lineWidth = 1.2;
+    context.stroke();
+
+    [[-9, -15], [6, -6], [-13, 7], [11, 12], [15, -20]].forEach(([px, py], index) => {
+      context.beginPath();
+      context.arc(px, py, index % 2 ? 2 : 1.4, 0, Math.PI * 2);
+      context.fillStyle = "rgba(255, 238, 186, 0.8)";
+      context.fill();
+    });
+    context.restore();
+  }
+
+  function drawAmmonite(x, y, radius, direction) {
+    context.save();
+    context.translate(x, y);
+    context.scale(direction, 1);
+    context.strokeStyle = "rgba(230, 177, 103, 0.62)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(0, 0, radius, 0.12, Math.PI * 1.82);
+    context.stroke();
+
+    context.beginPath();
+    for (let angle = 0.3; angle < Math.PI * 1.8; angle += 0.11) {
+      const r = 2 + angle * 2.45;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (angle === 0.3) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.strokeStyle = "rgba(246, 198, 120, 0.7)";
+    context.lineWidth = 1.4;
+    context.stroke();
+
+    for (let angle = 0.22; angle < Math.PI * 1.8; angle += 0.28) {
+      const inner = 5 + angle * 1.7;
+      const outer = 4 + angle * 2.38;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+      context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+      context.strokeStyle = "rgba(218, 164, 91, 0.48)";
+      context.lineWidth = 0.8;
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawTrilobite(x, y, scale) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.fillStyle = "rgba(173, 120, 64, 0.28)";
+    context.strokeStyle = "rgba(245, 194, 118, 0.62)";
+    context.lineWidth = 1.3;
+
+    context.beginPath();
+    context.ellipse(0, 0, 15, 23, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.beginPath();
+    context.ellipse(0, -17, 13, 9, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    for (let segment = 0; segment < 6; segment += 1) {
+      const yOffset = -7 + segment * 5;
+      const halfWidth = 13 - segment * 1.5;
+      context.beginPath();
+      context.moveTo(-halfWidth, yOffset);
+      context.quadraticCurveTo(0, yOffset + 3, halfWidth, yOffset);
+      context.strokeStyle = "rgba(255, 211, 144, 0.59)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * halfWidth, yOffset);
+        context.lineTo(side * (halfWidth + 8), yOffset + 5);
+        context.strokeStyle = "rgba(232, 178, 107, 0.54)";
+        context.stroke();
+      });
+    }
+
+    context.beginPath();
+    context.moveTo(0, -22);
+    context.lineTo(0, 22);
+    context.strokeStyle = "rgba(255, 225, 168, 0.5)";
+    context.stroke();
+    context.restore();
+  }
+
+  function drawFernFossil(x, y, scale, direction) {
+    context.save();
+    context.translate(x, y);
+    context.scale(scale * direction, scale);
+    context.strokeStyle = "rgba(235, 179, 105, 0.57)";
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.moveTo(-34, 23);
+    context.bezierCurveTo(-15, 5, 6, -7, 31, -38);
+    context.stroke();
+
+    for (let i = 0; i < 7; i += 1) {
+      const t = i / 7;
+      const px = -29 + t * 52;
+      const py = 17 - t * 43;
+      const length = 11 + t * 5;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(px, py);
+        context.quadraticCurveTo(px - side * length * 0.25, py - length * 0.65,
+          px - side * length, py - length * 0.8);
+        context.strokeStyle = "rgba(246, 197, 121, 0.53)";
+        context.lineWidth = 1;
+        context.stroke();
+      });
+    }
+    context.restore();
+  }
+
   function drawAbacus() {
     const beamY = 341;
-    const selectedX = ROD_X[state.selectedRod];
 
     context.save();
     context.strokeStyle = "rgba(236, 177, 91, 0.11)";
@@ -152,7 +420,7 @@
     context.stroke();
 
     roundedRect(233, 239, 494, 200, 15);
-    context.fillStyle = "#181512";
+    context.fillStyle = "rgba(20, 16, 12, 0.88)";
     context.fill();
     context.strokeStyle = "rgba(223, 177, 103, 0.17)";
     context.lineWidth = 1;
@@ -216,12 +484,7 @@
   function draw() {
     if (!context) return;
     context.clearRect(0, 0, WIDTH, HEIGHT);
-
-    const glow = context.createRadialGradient(480, 298, 20, 480, 298, 340);
-    glow.addColorStop(0, "rgba(158, 105, 43, 0.11)");
-    glow.addColorStop(1, "rgba(158, 105, 43, 0)");
-    context.fillStyle = glow;
-    context.fillRect(0, 0, WIDTH, HEIGHT);
+    drawCavernBackdrop();
 
     drawText("SOLVE THE EQUATION", 480, 42, "9px 'DM Mono', monospace", "#9d917e");
     drawText(state.equation, 480, 91, "36px 'Playfair Display', Georgia, serif", "#f0e5d2");
