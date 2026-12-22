@@ -4,6 +4,7 @@
   const WIDTH = 960;
   const HEIGHT = 580;
   const ROUND_TIME_MS = 60 * 1000;
+  const LEVEL_TWO_ROUND_TIME_MS = 85 * 1000;
   const FRAME_INTERVAL = 1000 / 24;
   const TRACK_SLOT_COUNT = 10;
   const TRACK_RADIUS = 53;
@@ -193,6 +194,22 @@
     startRound();
   }
 
+  function generateLevelTwoPuzzle() {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const operands = Array.from(
+        { length: 3 },
+        () => 30 + Math.floor(Math.random() * 70)
+      );
+      const answer = operands.reduce((sum, operand) => sum + operand, 0);
+      const digits = String(answer).split("").map(Number);
+      if (answer >= 100 && digits.length === 3 && digits.every((digit) => digit > 0)) {
+        return { answer, equation: operands.join(" + ") };
+      }
+    }
+
+    return { answer: 174, equation: "48 + 67 + 59" };
+  }
+
   function formatTime(milliseconds) {
     const totalSeconds = Math.ceil(milliseconds / 1000);
     const minutes = Math.floor(totalSeconds / 60);
@@ -234,27 +251,26 @@
   }
 
   function startRound() {
-    let first;
-    let second;
-    let subtract;
     if (state.level === 1 && !state.level1IntroPuzzleComplete) {
-      first = 6;
-      second = 6;
-      subtract = false;
+      state.answer = 12;
+      state.equation = "6 + 6";
+    } else if (state.level === 2) {
+      const puzzle = generateLevelTwoPuzzle();
+      state.answer = puzzle.answer;
+      state.equation = puzzle.equation;
     } else {
       const minOperand = state.level === 1 ? 1 : 10;
       const operandRange = state.level === 1 ? 9 : 90;
-      first = Math.floor(Math.random() * operandRange) + minOperand;
-      second = Math.floor(Math.random() * operandRange) + minOperand;
-      subtract = Math.random() < 0.35;
-    }
-
-    if (subtract) {
-      state.answer = Math.abs(first - second);
-      state.equation = `${Math.max(first, second)} − ${Math.min(first, second)}`;
-    } else {
-      state.answer = first + second;
-      state.equation = `${first} + ${second}`;
+      const first = Math.floor(Math.random() * operandRange) + minOperand;
+      const second = Math.floor(Math.random() * operandRange) + minOperand;
+      const subtract = Math.random() < 0.35;
+      if (subtract) {
+        state.answer = Math.abs(first - second);
+        state.equation = `${Math.max(first, second)} − ${Math.min(first, second)}`;
+      } else {
+        state.answer = first + second;
+        state.equation = `${first} + ${second}`;
+      }
     }
 
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
@@ -276,8 +292,8 @@
     state.keyboardDragging = false;
     state.hoveredNode = null;
     state.result = "playing";
-    state.deadline = Date.now() + ROUND_TIME_MS;
-    state.remainingTimeMs = ROUND_TIME_MS;
+    state.remainingTimeMs = state.level === 2 ? LEVEL_TWO_ROUND_TIME_MS : ROUND_TIME_MS;
+    state.deadline = Date.now() + state.remainingTimeMs;
     state.levelSelectPausedTimer = false;
     state.levelSelectPausedAt = null;
     gameOverOverlay.hidden = true;
@@ -290,7 +306,7 @@
       : "Resin caverns · three nodes";
     levelInstructions.textContent = state.level === 1
       ? "Practice with 6 + 6. Drag the outer bead or click a node to add one (Shift-click subtracts). Use ←/→ to choose TENS or ONES and ↑/↓ to adjust. Match each ACT column to REQ, then check before the ledger reaches zero. No resin or conveyor reversals in Level 1."
-      : "Set each place-value digit to match its REQ target. Watch the falling resin: move away from its marked digit before it hardens. Conveyor arrows control keyboard navigation.";
+      : "Level 2 adds three two-digit numbers. Match HUNDREDS, TENS, and ONES to their REQ targets. Follow the active conveyor arrows; every third Level 2 move reverses adjacent tracks. Move off each marked resin digit before it hardens. You have 1:25.";
     keyboardHint.textContent = state.level === 1
       ? "← → select node · ↑ ↓ change digit · SPACE grab · ↵ check"
       : "← → follow conveyors · ↑ ↓ slide · SPACE grab · ↵ check";
