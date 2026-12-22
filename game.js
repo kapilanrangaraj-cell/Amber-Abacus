@@ -66,6 +66,10 @@
   const gameResultDetail = document.getElementById("game-result-detail");
   const gameResultNextButton = document.getElementById("game-result-next");
   const gameResultRestartButton = document.getElementById("game-result-restart");
+  const soundToggle = document.getElementById("sound-toggle");
+  const soundToggleIcon = document.getElementById("sound-toggle-icon");
+  const soundToggleLabel = document.getElementById("sound-toggle-label");
+  const gameCard = document.querySelector(".game-card");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const particles = Array.from({ length: 48 }, (_, index) => ({
     x: (index * 197 + 37) % WIDTH,
@@ -76,6 +80,10 @@
     drift: 3 + (index % 5) * 2
   }));
   let lastFrameTime = 0;
+  let audioContext = null;
+  let audioResumePending = false;
+  let soundEnabled = true;
+  let visualPulseTimeout = null;
 
   const state = {
     level: 1,
@@ -112,6 +120,109 @@
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function prepareAudio() {
+    if (!soundEnabled) return null;
+    if (audioContext === null) {
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return null;
+
+      try {
+        audioContext = new AudioContextConstructor();
+      } catch (error) {
+        console.warn("Unable to initialize Amber Abacus sound effects.", error);
+        return null;
+      }
+    }
+
+    if (audioContext.state === "suspended" && !audioResumePending) {
+      audioResumePending = true;
+      audioContext.resume().then(
+        () => {
+          audioResumePending = false;
+        },
+        (error) => {
+          audioResumePending = false;
+          console.warn("Unable to resume Amber Abacus sound effects.", error);
+        }
+      );
+    }
+    return audioContext;
+  }
+
+  function playTone(context, frequency, duration, volume, waveform, endFrequency, delay) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = context.currentTime + delay;
+    const end = start + duration;
+
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (endFrequency !== frequency) {
+      oscillator.frequency.exponentialRampToValueAtTime(endFrequency, end);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(end + 0.02);
+  }
+
+  function playSound(effect, node) {
+    const context = prepareAudio();
+    if (context === null) return;
+    const note = (frequency, delay, duration, volume, waveform, endFrequency) => {
+      playTone(context, frequency, duration, volume, waveform, endFrequency, delay);
+    };
+
+    if (effect === "move") {
+      const pitch = 420 + node * 42 + state.digits[node] * 13;
+      note(pitch, 0, 0.065, 0.026, "triangle", pitch * 1.16);
+    } else if (effect === "balance") {
+      note(720, 0, 0.11, 0.024, "sine", 880);
+      note(990, 0.075, 0.15, 0.022, "sine", 1180);
+    } else if (effect === "reversal") {
+      note(380, 0, 0.16, 0.03, "triangle", 610);
+      note(610, 0.095, 0.16, 0.025, "triangle", 340);
+    } else if (effect === "drip") {
+      note(320, 0, 0.32, 0.024, "sine", 145);
+      note(680, 0.25, 0.08, 0.016, "sine", 420);
+    } else if (effect === "harden") {
+      note(220, 0, 0.15, 0.034, "triangle", 110);
+    } else if (effect === "impact") {
+      note(150, 0, 0.24, 0.045, "sine", 70);
+      note(460, 0.015, 0.07, 0.018, "triangle", 230);
+    } else if (effect === "victory") {
+      [523, 659, 784, 1047].forEach((frequency, index) => {
+        note(frequency, index * 0.105, 0.27, 0.03, "sine", frequency * 1.015);
+      });
+    } else if (effect === "defeat") {
+      [392, 311, 233, 174].forEach((frequency, index) => {
+        note(frequency, index * 0.13, 0.2, 0.026, "triangle", frequency * 0.94);
+      });
+    }
+  }
+
+  function renderSoundToggle() {
+    soundToggle.setAttribute("aria-pressed", String(soundEnabled));
+    soundToggle.setAttribute("aria-label", soundEnabled ? "Mute sounds" : "Enable sounds");
+    soundToggleLabel.textContent = soundEnabled ? "Sound on" : "Sound off";
+    soundToggleIcon.textContent = soundEnabled ? "♫" : "♪";
+    soundToggle.classList.toggle("is-muted", !soundEnabled);
+  }
+
+  function pulseGameCard(effect) {
+    const effects = ["bead", "balanced", "surge", "hazard", "victory", "defeat"];
+    gameCard.classList.remove(...effects.map((name) => `has-${name}-pulse`));
+    gameCard.classList.add(`has-${effect}-pulse`);
+    if (visualPulseTimeout !== null) window.clearTimeout(visualPulseTimeout);
+    visualPulseTimeout = window.setTimeout(() => {
+      gameCard.classList.remove(`has-${effect}-pulse`);
+      visualPulseTimeout = null;
+    }, 420);
+  }
 
   function loadLevelProgress() {
     try {
@@ -283,6 +394,8 @@
     gameResultDetail.textContent = detail;
     liveStatus.textContent = detail;
     setGameFeedback(feedback, "failure");
+    playSound("defeat");
+    pulseGameCard("defeat");
     showGameResult(reason, detail);
   }
 
@@ -382,6 +495,7 @@
   }
 
   function startRound() {
+    prepareAudio();
     if (state.level === 1 && !state.level1IntroPuzzleComplete) {
       state.answer = 12;
       state.equation = "6 + 6";
@@ -522,6 +636,14 @@
     if (state.result === "correct" || state.result === "gameover") return false;
     state.activationCount += 1;
     activationElement.textContent = String(state.activationCount);
+    playSound("move", node);
+    const columnBalanced = columnValues()[node].balanced;
+    if (columnBalanced) {
+      playSound("balance");
+      pulseGameCard("balanced");
+    } else {
+      pulseGameCard("bead");
+    }
 
     if (state.level !== 2) return false;
     state.level2ActivationCount += 1;
@@ -555,6 +677,8 @@
     }
     state.specialEventUntil = performance.now() + 1800;
     liveStatus.textContent = `Amber surge! Activation ${state.activationCount}. Adjacent conveyors reversed. Bonus: 25 points and 5 seconds added to the ledger.`;
+    playSound("reversal");
+    pulseGameCard("surge");
     return true;
   }
 
@@ -568,6 +692,8 @@
       const slot = Math.floor(Math.random() * TRACK_SLOT_COUNT);
       state.resinDrip = { node, slot, phase: "falling", startedAt: time, blockedUntil: 0 };
       liveStatus.textContent = `Resin falling toward digit ${slot} on the ${nodeLabel(node)} node. Move the bead before it hardens.`;
+      playSound("drip");
+      pulseGameCard("hazard");
       return;
     }
 
@@ -575,6 +701,7 @@
     if (drip.phase === "falling" && time - drip.startedAt >= RESIN_WARNING_MS) {
       drip.phase = "hardened";
       drip.blockedUntil = time + RESIN_BLOCKED_MS;
+      playSound("harden");
       if (state.digits[drip.node] === drip.slot) {
         resolveResinCollision(drip);
       } else {
@@ -592,6 +719,8 @@
     const safeDigit = (drip.slot + 1) % TRACK_SLOT_COUNT;
     state.digits[node] = safeDigit;
     state.resinHits += 1;
+    playSound("impact");
+    pulseGameCard("hazard");
     if (state.draggingNode === node) {
       state.draggingNode = null;
       state.dragMoved = false;
@@ -675,6 +804,8 @@
     setGameFeedback(state.level === 1
       ? "Level 1 complete — Level 2 is unlocked!"
       : "Level 2 complete — all target columns are balanced!", "success");
+    playSound("victory");
+    pulseGameCard("victory");
     showGameResult("victory", state.level === 1
       ? "Every target column is balanced. Level 2 is now unlocked."
       : "Every target column is balanced. You have cleared both cavern levels!");
@@ -1806,6 +1937,11 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  soundToggle.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    renderSoundToggle();
+    if (soundEnabled) prepareAudio();
+  });
   gameResultNextButton.addEventListener("click", continueAfterResult);
   gameResultRestartButton.addEventListener("click", startRound);
   openLevelSelectButton.addEventListener("click", showLevelSelect);
@@ -1847,6 +1983,7 @@
     }
   });
   window.addEventListener("resize", resizeCanvas);
+  renderSoundToggle();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) draw();
   });
