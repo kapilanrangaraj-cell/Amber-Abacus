@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#191511">
+    <meta name="description" content="Solve quick arithmetic puzzles with a glowing, interactive abacus.">
+    <title>G0501: Amber Abacus</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Amber Abacus home">
+          <span class="brand-mark" aria-hidden="true">A</span>
+          <span>
+            <span class="brand-name">Amber Abacus</span>
+            <span class="brand-edition">G0501 · MENTAL MATH</span>
+          </span>
+        </a>
+        <div class="scoreboard" aria-label="Game score">
+          <div class="score-item">
+            <span class="score-label">SCORE</span>
+            <strong id="score">0</strong>
+          </div>
+          <span class="score-divider" aria-hidden="true"></span>
+          <div class="score-item">
+            <span class="score-label">STREAK</span>
+            <strong><span id="streak">0</span><span class="streak-suffix">×</span></strong>
+          </div>
+        </div>
+      </header>
+
+      <section class="game-content" aria-labelledby="game-title">
+        <div class="intro">
+          <div>
+            <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> YOUR DAILY MOMENT OF CLARITY</p>
+            <h1 id="game-title">Make it <span>add up.</span></h1>
+          </div>
+          <p class="intro-note">A little focus goes a long way.<br>Set the beads. Trust your instincts.</p>
+        </div>
+
+        <section class="game-card" aria-label="Amber Abacus game">
+          <div class="round-bar">
+            <div class="round-label">
+              <span class="round-index">ROUND <span id="round">01</span></span>
+              <span class="round-caption">Take your time. Get it right.</span>
+            </div>
+            <button class="text-button" id="new-round" type="button" aria-label="Start a new round">
+              <span aria-hidden="true">↻</span> New round
+            </button>
+          </div>
+
+          <canvas id="game-canvas" width="960" height="580" tabindex="0"
+            aria-label="Interactive abacus. Click a rod to add one, shift-click to subtract one. Use the arrow keys to select rods and adjust beads, then press Enter to check your answer.">
+            Your browser does not support HTML Canvas.
+          </canvas>
+
+          <div class="game-footer">
+            <p class="controls-hint">
+              <span class="hint-key">CLICK</span> add one
+              <span class="hint-separator" aria-hidden="true">·</span>
+              <span class="hint-key">SHIFT + CLICK</span> subtract one
+            </p>
+            <div class="action-group">
+              <span class="keyboard-hint">← → select <span aria-hidden="true">·</span> ↑ ↓ adjust <span aria-hidden="true">·</span> ↵ check</span>
+              <button class="check-button" id="check-answer" type="button">
+                Check answer <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+          <p class="sr-only" id="live-status" aria-live="polite"></p>
+        </section>
+
+        <footer class="page-footer">
+          <span>THINK CLEAR. COUNT BRIGHT.</span>
+          <span>MADE FOR A MOMENT OF FOCUS <span class="footer-star" aria-hidden="true">✳</span></span>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>
