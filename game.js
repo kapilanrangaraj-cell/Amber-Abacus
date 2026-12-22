@@ -32,6 +32,8 @@
   const timerItem = timerElement.parentElement;
   const roundElement = document.getElementById("round");
   const roundCaption = document.getElementById("round-caption");
+  const levelInstructions = document.getElementById("level-instructions");
+  const keyboardHint = document.getElementById("keyboard-hint");
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
@@ -74,6 +76,7 @@
     score: 0,
     streak: 0,
     activationCount: 0,
+    level2ActivationCount: 0,
     specialEventUntil: 0,
     resinDrip: null,
     nextResinDripAt: 0,
@@ -84,6 +87,7 @@
     levelSelectPausedTimer: false,
     levelSelectPausedAt: null,
     round: 0,
+    level1IntroPuzzleComplete: false,
     deadline: null,
     remainingTimeMs: ROUND_TIME_MS,
     result: "playing",
@@ -113,6 +117,7 @@
   const savedProgress = loadLevelProgress();
   state.completedLevels = savedProgress.completedLevels;
   state.progressStorageAvailable = savedProgress.storageAvailable;
+  state.level1IntroPuzzleComplete = state.completedLevels.has(1);
 
   function saveLevelProgress() {
     try {
@@ -229,11 +234,20 @@
   }
 
   function startRound() {
-    const minOperand = state.level === 1 ? 1 : 10;
-    const operandRange = state.level === 1 ? 9 : 90;
-    const first = Math.floor(Math.random() * operandRange) + minOperand;
-    const second = Math.floor(Math.random() * operandRange) + minOperand;
-    const subtract = Math.random() < 0.35;
+    let first;
+    let second;
+    let subtract;
+    if (state.level === 1 && !state.level1IntroPuzzleComplete) {
+      first = 6;
+      second = 6;
+      subtract = false;
+    } else {
+      const minOperand = state.level === 1 ? 1 : 10;
+      const operandRange = state.level === 1 ? 9 : 90;
+      first = Math.floor(Math.random() * operandRange) + minOperand;
+      second = Math.floor(Math.random() * operandRange) + minOperand;
+      subtract = Math.random() < 0.35;
+    }
 
     if (subtract) {
       state.answer = Math.abs(first - second);
@@ -247,6 +261,7 @@
     state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.resinDrip = null;
+    if (state.level === 1) state.specialEventUntil = 0;
     state.nextResinDripAt = state.digits.length === 3
       ? performance.now() + 3800 + Math.random() * 1600
       : 0;
@@ -273,6 +288,15 @@
     roundCaption.textContent = state.level === 1
       ? "Amber foundations · two nodes"
       : "Resin caverns · three nodes";
+    levelInstructions.textContent = state.level === 1
+      ? "Practice with 6 + 6. Drag the outer bead or click a node to add one (Shift-click subtracts). Use ←/→ to choose TENS or ONES and ↑/↓ to adjust. Match each ACT column to REQ, then check before the ledger reaches zero. No resin or conveyor reversals in Level 1."
+      : "Set each place-value digit to match its REQ target. Watch the falling resin: move away from its marked digit before it hardens. Conveyor arrows control keyboard navigation.";
+    keyboardHint.textContent = state.level === 1
+      ? "← → select node · ↑ ↓ change digit · SPACE grab · ↵ check"
+      : "← → follow conveyors · ↑ ↓ slide · SPACE grab · ↵ check";
+    canvas.setAttribute("aria-label", state.level === 1
+      ? "Level 1 tutorial abacus with TENS and ONES nodes. Use Left and Right to select a node, Up and Down to change its digit, drag the outer bead, click to add one, or Shift-click to subtract one. Match ACT to REQ and check before the ledger timer reaches zero. Level 1 has no resin hazards or conveyor reversals."
+      : "Level 2 abacus with HUNDREDS, TENS, and ONES nodes. Follow conveyor arrows with Left and Right, move digits with Up and Down, and avoid falling resin that blocks track positions and can knock beads back. Match ACT to REQ and check before the ledger timer reaches zero.");
     liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Actual ${columnSumExpression()}; target ${targetSumExpression()}.`;
     draw();
     canvas.focus({ preventScroll: true });
@@ -348,7 +372,9 @@
     state.activationCount += 1;
     activationElement.textContent = String(state.activationCount);
 
-    if (state.activationCount % 3 !== 0) return false;
+    if (state.level !== 2) return false;
+    state.level2ActivationCount += 1;
+    if (state.level2ActivationCount % 3 !== 0) return false;
 
     const changedAt = performance.now();
     [node - 1, node].forEach((edge) => {
@@ -491,6 +517,7 @@
       state.score += 100 + Math.min(state.streak, 10) * 10;
       state.streak += 1;
       state.completedLevels.add(state.level);
+      if (state.level === 1) state.level1IntroPuzzleComplete = true;
       saveLevelProgress();
       scoreElement.textContent = String(state.score);
       streakElement.textContent = String(state.streak);
@@ -1176,6 +1203,14 @@
   function drawConveyorArrows(centers) {
     const time = performance.now();
     for (let edge = 0; edge < state.conveyorDirections.length; edge += 1) {
+      if (state.level === 1) {
+        context.save();
+        context.translate((centers[edge] + centers[edge + 1]) / 2, NODE_Y);
+        drawConveyorArrow(true);
+        context.restore();
+        continue;
+      }
+
       const animation = state.conveyorAnimations[edge];
       let direction = state.conveyorDirections[edge];
       if (animation) {
@@ -1187,7 +1222,7 @@
           context.save();
           context.translate((centers[edge] + centers[edge + 1]) / 2, NODE_Y);
           context.rotate(angle);
-          drawConveyorArrow();
+          drawConveyorArrow(false);
           context.restore();
           continue;
         }
@@ -1197,12 +1232,12 @@
       context.save();
       context.translate((centers[edge] + centers[edge + 1]) / 2, NODE_Y);
       if (direction === -1) context.rotate(Math.PI);
-      drawConveyorArrow();
+      drawConveyorArrow(false);
       context.restore();
     }
   }
 
-  function drawConveyorArrow() {
+  function drawConveyorArrow(bidirectional) {
     context.beginPath();
     context.arc(0, 0, 10, 0, Math.PI * 2);
     context.fillStyle = "rgba(34, 24, 16, 0.96)";
@@ -1212,11 +1247,24 @@
     context.stroke();
 
     context.beginPath();
-    context.moveTo(-5, 0);
-    context.lineTo(4, 0);
-    context.lineTo(1, -3);
-    context.moveTo(4, 0);
-    context.lineTo(1, 3);
+    if (bidirectional) {
+      context.moveTo(-5, -2);
+      context.lineTo(4, -2);
+      context.lineTo(1, -4);
+      context.moveTo(4, -2);
+      context.lineTo(1, 0);
+      context.moveTo(5, 2);
+      context.lineTo(-4, 2);
+      context.lineTo(-1, 0);
+      context.moveTo(-4, 2);
+      context.lineTo(-1, 4);
+    } else {
+      context.moveTo(-5, 0);
+      context.lineTo(4, 0);
+      context.lineTo(1, -3);
+      context.moveTo(4, 0);
+      context.lineTo(1, 3);
+    }
     context.strokeStyle = "#ffe0a2";
     context.lineWidth = 1.7;
     context.lineCap = "round";
@@ -1527,6 +1575,17 @@
       const direction = event.key === "ArrowLeft" ? -1 : 1;
       if (state.keyboardDragging) {
         setDigit(state.selectedNode, direction);
+      } else if (state.level === 1) {
+        const nextNode = state.selectedNode + direction;
+        if (nextNode < 0 || nextNode >= state.digits.length) {
+          liveStatus.textContent = `There is no node ${direction > 0 ? "to the right" : "to the left"}.`;
+        } else {
+          state.selectedNode = nextNode;
+          state.hoveredNode = null;
+          canvas.style.cursor = "default";
+          announceNodeValue(state.selectedNode);
+          draw();
+        }
       } else {
         const edge = direction > 0 ? state.selectedNode : state.selectedNode - 1;
         if (edge < 0 || edge >= state.conveyorDirections.length ||

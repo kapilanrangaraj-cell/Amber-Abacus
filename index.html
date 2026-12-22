@@ -68,9 +68,10 @@
           </div>
 
           <canvas id="game-canvas" width="960" height="580" tabindex="0"
-            aria-label="Interactive amber node abacus. Conveyor arrows connect neighboring nodes and show the one-way keyboard navigation direction. Every third valid bead move reverses conveyors adjacent to the moved node. In Level 2, falling resin warns of a track slot that will harden and become blocked briefly. Move the bead before impact to avoid a five-second penalty and knockback. Drag the large amber bead around a node's outer circular track to set its digit. Use Left and Right to follow conveyor arrows between nodes, or while holding a bead to change its digit. Use Up and Down to change the digit, Space to pick up or release the selected bead, Home or End to set its digit to zero or nine, and Enter to check your answer.">
+            aria-label="Interactive Amber Abacus. Choose a level to begin, follow the on-screen instructions, and match the actual columns to their required targets.">
             Your browser does not support HTML Canvas.
           </canvas>
+          <p class="level-instructions" id="level-instructions"></p>
 
           <div class="game-over-overlay" id="game-over" hidden>
             <section class="game-over-panel" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
@@ -98,7 +99,7 @@
                     <span class="level-card-status" id="level-1-status">AVAILABLE</span>
                   </span>
                   <strong class="level-card-title">Amber Foundations</strong>
-                  <span class="level-card-description">Balance tens and ones across two resin nodes before the ledger locks.</span>
+                  <span class="level-card-description">Learn tens and ones across two nodes, then match ACT to REQ. No falling resin or conveyor reversals.</span>
                   <span class="level-card-action" id="level-1-action">Start Level 1</span>
                 </button>
                 <button class="level-card" id="level-2" type="button" disabled>
@@ -124,7 +125,7 @@
               <span class="hint-key">SHIFT + CLICK</span> subtract one
             </p>
             <div class="action-group">
-              <span class="keyboard-hint">← → follow conveyors <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check</span>
+              <span class="keyboard-hint" id="keyboard-hint">← → follow conveyors <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check</span>
               <button class="check-button" id="check-answer" type="button">
                 Check answer <span aria-hidden="true">↗</span>
               </button>
