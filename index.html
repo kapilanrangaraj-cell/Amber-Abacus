@@ -19,7 +19,7 @@
             <span class="brand-edition">G0501 · MENTAL MATH</span>
           </span>
         </a>
-        <div class="scoreboard" aria-label="Game score">
+        <div class="scoreboard" aria-label="Game score and timer">
           <div class="score-item">
             <span class="score-label">SCORE</span>
             <strong id="score">0</strong>
@@ -28,6 +28,11 @@
           <div class="score-item">
             <span class="score-label">STREAK</span>
             <strong><span id="streak">0</span><span class="streak-suffix">×</span></strong>
+          </div>
+          <span class="score-divider" aria-hidden="true"></span>
+          <div class="score-item timer-item">
+            <span class="score-label">LEDGER</span>
+            <strong id="timer" aria-label="Time remaining" aria-live="off">01:00</strong>
           </div>
         </div>
       </header>
@@ -66,6 +71,17 @@
             aria-label="Interactive amber node abacus. Choose Level 1 with two nodes or Level 2 with three nodes. Drag the large amber bead around a node's outer circular track to set its digit. Use arrow keys to select nodes and move beads; press Space to pick up or release the selected bead, Home or End to set its digit to zero or nine, and Enter to check your answer.">
             Your browser does not support HTML Canvas.
           </canvas>
+
+          <div class="game-over-overlay" id="game-over" hidden>
+            <section class="game-over-panel" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+              <span class="game-over-kicker">LEDGER LOCKED</span>
+              <h2 class="game-over-title" id="game-over-title">Time is up.</h2>
+              <p class="game-over-detail" id="game-over-detail"></p>
+              <button class="check-button" id="game-over-retry" type="button">
+                Try another round <span aria-hidden="true">↗</span>
+              </button>
+            </section>
+          </div>
 
           <div class="game-footer">
             <p class="controls-hint">

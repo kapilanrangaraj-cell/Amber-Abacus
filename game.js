@@ -3,6 +3,7 @@
 (() => {
   const WIDTH = 960;
   const HEIGHT = 580;
+  const ROUND_TIME_MS = 60 * 1000;
   const FRAME_INTERVAL = 1000 / 24;
   const TRACK_SLOT_COUNT = 10;
   const TRACK_RADIUS = 53;
@@ -20,10 +21,15 @@
   const context = canvas.getContext("2d");
   const scoreElement = document.getElementById("score");
   const streakElement = document.getElementById("streak");
+  const timerElement = document.getElementById("timer");
+  const timerItem = timerElement.parentElement;
   const roundElement = document.getElementById("round");
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
+  const gameOverOverlay = document.getElementById("game-over");
+  const gameOverDetail = document.getElementById("game-over-detail");
+  const gameOverRetryButton = document.getElementById("game-over-retry");
   const levelButtons = [
     document.getElementById("level-1"),
     document.getElementById("level-2")
@@ -52,11 +58,47 @@
     score: 0,
     streak: 0,
     round: 0,
+    deadline: null,
+    remainingTimeMs: ROUND_TIME_MS,
     result: "playing",
     equation: ""
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function formatTime(milliseconds) {
+    const totalSeconds = Math.ceil(milliseconds / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }
+
+  function renderTimer() {
+    const secondsRemaining = Math.ceil(state.remainingTimeMs / 1000);
+    const displayTime = formatTime(state.remainingTimeMs);
+    if (timerElement.textContent !== displayTime) timerElement.textContent = displayTime;
+    timerItem.classList.toggle("is-urgent", secondsRemaining > 0 && secondsRemaining <= 10);
+    timerItem.classList.toggle("is-locked", state.result === "gameover");
+  }
+
+  function updateTimer() {
+    if (state.deadline === null || state.result === "correct" || state.result === "gameover") return false;
+
+    state.remainingTimeMs = Math.max(0, state.deadline - Date.now());
+    renderTimer();
+    if (state.remainingTimeMs > 0) return false;
+
+    state.deadline = null;
+    state.result = "gameover";
+    state.keyboardDragging = false;
+    state.draggingNode = null;
+    renderTimer();
+    gameOverDetail.textContent = `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
+    gameOverOverlay.hidden = false;
+    liveStatus.textContent = `Time is up. The ledger is locked. Actual ${currentValue()}; required ${state.answer}. Start another round to retry.`;
+    gameOverRetryButton.focus({ preventScroll: true });
+    return true;
+  }
 
   function resizeCanvas() {
     draw();
@@ -85,6 +127,10 @@
     state.keyboardDragging = false;
     state.hoveredNode = null;
     state.result = "playing";
+    state.deadline = Date.now() + ROUND_TIME_MS;
+    state.remainingTimeMs = ROUND_TIME_MS;
+    gameOverOverlay.hidden = true;
+    renderTimer();
     state.round += 1;
     levelButtons.forEach((button, index) => {
       button.setAttribute("aria-pressed", String(state.level === index + 1));
@@ -110,7 +156,11 @@
   }
 
   function setDigit(node, amount) {
-    if (state.result === "correct") return;
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "correct" || state.result === "gameover") return;
     state.selectedNode = node;
     state.digits[node] = (state.digits[node] + amount + 10) % 10;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
@@ -119,7 +169,11 @@
   }
 
   function setDigitValue(node, value) {
-    if (state.result === "correct") return;
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "correct" || state.result === "gameover") return;
     state.selectedNode = node;
     state.digits[node] = clamp(value, 0, 9);
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
@@ -172,6 +226,11 @@
   }
 
   function checkAnswer() {
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "gameover") return;
     state.keyboardDragging = false;
     if (state.result === "correct") {
       startRound();
@@ -180,6 +239,7 @@
 
     if (currentValue() === state.answer) {
       state.result = "correct";
+      state.deadline = null;
       state.score += 100 + Math.min(state.streak, 10) * 10;
       state.streak += 1;
       scoreElement.textContent = String(state.score);
@@ -855,6 +915,7 @@
 
   function draw(time) {
     if (!context) return;
+    updateTimer();
     const frameTime = time === undefined ? performance.now() : time;
     context.clearRect(0, 0, WIDTH, HEIGHT);
     drawCavernBackdrop();
@@ -934,7 +995,11 @@
   }
 
   function updateDraggedSlider(node, point) {
-    if (state.result === "correct") return;
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "correct" || state.result === "gameover") return;
     const centerX = nodeCenters()[node];
     const angle = Math.atan2(point.y - NODE_Y, point.x - centerX);
     state.selectedNode = node;
@@ -946,6 +1011,11 @@
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "gameover") return;
     const point = canvasPoint(event);
     const hit = updateHover(point);
     if (!hit) {
@@ -1014,6 +1084,12 @@
 
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   canvas.addEventListener("keydown", (event) => {
+    if (updateTimer()) {
+      draw();
+      return;
+    }
+    if (state.result === "gameover") return;
+
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       const direction = event.key === "ArrowLeft" ? -1 : 1;
@@ -1056,6 +1132,12 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  gameOverRetryButton.addEventListener("click", startRound);
+  gameOverOverlay.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    event.preventDefault();
+    gameOverRetryButton.focus();
+  });
   levelButtons.forEach((button, index) => {
     button.addEventListener("click", () => {
       state.level = index + 1;
@@ -1063,8 +1145,14 @@
     });
   });
   window.addEventListener("resize", resizeCanvas);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) draw();
+  });
 
   resizeCanvas();
   startRound();
   if (!reducedMotion) window.requestAnimationFrame(animate);
+  else window.setInterval(() => {
+    if (updateTimer()) draw();
+  }, 250);
 })();
