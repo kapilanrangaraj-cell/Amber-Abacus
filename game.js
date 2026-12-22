@@ -16,6 +16,7 @@
   const RESIN_NEXT_DRIP_MS = 2300;
   const RESIN_DRIP_VARIANCE_MS = 1400;
   const RESIN_COLLISION_PENALTY_MS = 5000;
+  const MAX_RESIN_HITS = 3;
   const LEVEL_PROGRESS_STORAGE_KEY = "amber-abacus-level-progress-v1";
   const START_ANGLE = -Math.PI / 2;
   const NODE_Y = 346;
@@ -58,9 +59,13 @@
   const level1Action = document.getElementById("level-1-action");
   const level2Action = document.getElementById("level-2-action");
   const levelProgressNote = document.getElementById("level-progress-note");
-  const gameOverOverlay = document.getElementById("game-over");
-  const gameOverDetail = document.getElementById("game-over-detail");
-  const gameOverRetryButton = document.getElementById("game-over-retry");
+  const gameResultOverlay = document.getElementById("game-result-overlay");
+  const gameResultPanel = document.getElementById("game-result-panel");
+  const gameResultKicker = document.getElementById("game-result-kicker");
+  const gameResultTitle = document.getElementById("game-result-title");
+  const gameResultDetail = document.getElementById("game-result-detail");
+  const gameResultNextButton = document.getElementById("game-result-next");
+  const gameResultRestartButton = document.getElementById("game-result-restart");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const particles = Array.from({ length: 48 }, (_, index) => ({
     x: (index * 197 + 37) % WIDTH,
@@ -91,6 +96,7 @@
     specialEventUntil: 0,
     resinDrip: null,
     nextResinDripAt: 0,
+    resinHits: 0,
     conveyorDirections: [1],
     conveyorAnimations: [null],
     completedLevels: new Set(),
@@ -229,6 +235,57 @@
     clearGameFeedback();
   }
 
+  function showGameResult(outcome, detail) {
+    const victory = outcome === "victory";
+    gameResultPanel.dataset.outcome = victory ? "victory" : "failure";
+    gameResultKicker.textContent = victory
+      ? "LEDGER BALANCED"
+      : outcome === "hazard" ? "RESIN BREACH" : "LEDGER LOCKED";
+    gameResultTitle.textContent = victory
+      ? "Amber balanced!"
+      : outcome === "hazard" ? "Resin claimed the ledger." : "Time is up.";
+    gameResultDetail.textContent = detail;
+    gameResultNextButton.textContent = victory && state.level === 1 ? "Next Level" : "Choose Level";
+    gameResultNextButton.disabled = !victory && state.level === 1 &&
+      !state.completedLevels.has(1);
+    gameResultNextButton.hidden = !victory && state.level === 1 &&
+      !state.completedLevels.has(1);
+    gameResultOverlay.hidden = false;
+    (gameResultNextButton.hidden ? gameResultRestartButton : gameResultNextButton)
+      .focus({ preventScroll: true });
+  }
+
+  function continueAfterResult() {
+    if (state.result === "correct" && state.level === 1) {
+      selectLevel(2);
+      return;
+    }
+    gameResultOverlay.hidden = true;
+    showLevelSelect();
+  }
+
+  function finishGame(reason) {
+    if (state.result === "correct" || state.result === "gameover") return;
+    state.result = "gameover";
+    state.deadline = null;
+    state.keyboardDragging = false;
+    state.draggingNode = null;
+    state.dragMoved = false;
+    state.dragBlocked = false;
+    renderTimer();
+
+    const detail = reason === "hazard"
+      ? `Three resin strikes hardened beads in this cavern. You took ${state.resinHits} hits; restart to try again.`
+      : `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
+    const feedback = reason === "hazard"
+      ? "Three resin hits — this round is over. Restart the level to try again."
+      : "Time is up. The ledger is locked; restart this level to try again.";
+    gameResultDetail.textContent = detail;
+    liveStatus.textContent = detail;
+    setGameFeedback(feedback, "failure");
+    showGameResult(reason, detail);
+  }
+
   function updateHudText(element, value) {
     if (element.textContent !== value) element.textContent = value;
   }
@@ -249,13 +306,13 @@
     let hazardClass = "is-safe";
     if (state.level === 2) {
       if (state.resinDrip === null) {
-        hazardText = "CLEAR · NO ACTIVE DRIP";
+        hazardText = `CLEAR · HITS ${state.resinHits}/${MAX_RESIN_HITS}`;
         hazardClass = "is-clear";
       } else if (state.resinDrip.phase === "falling") {
-        hazardText = `INCOMING · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot}`;
+        hazardText = `INCOMING · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot} · ${state.resinHits}/${MAX_RESIN_HITS}`;
         hazardClass = "is-warning";
       } else {
-        hazardText = `BLOCKED · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot}`;
+        hazardText = `BLOCKED · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot} · ${state.resinHits}/${MAX_RESIN_HITS}`;
         hazardClass = "is-blocked";
       }
     }
@@ -316,18 +373,7 @@
     renderTimer();
     if (state.remainingTimeMs > 0) return false;
 
-    state.deadline = null;
-    state.result = "gameover";
-    state.keyboardDragging = false;
-    state.draggingNode = null;
-    state.dragMoved = false;
-    state.dragBlocked = false;
-    renderTimer();
-    gameOverDetail.textContent = `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
-    gameOverOverlay.hidden = false;
-    liveStatus.textContent = `Time is up. The ledger is locked. Actual ${currentValue()}; required ${state.answer}. Start another round to retry.`;
-    setGameFeedback("Time is up. The ledger is locked; retry this level to try again.", "failure");
-    gameOverRetryButton.focus({ preventScroll: true });
+    finishGame("timer");
     return true;
   }
 
@@ -348,7 +394,7 @@
       const operandRange = state.level === 1 ? 9 : 90;
       const first = Math.floor(Math.random() * operandRange) + minOperand;
       const second = Math.floor(Math.random() * operandRange) + minOperand;
-      const subtract = Math.random() < 0.35;
+      const subtract = Math.random() < 0.35 && first !== second;
       if (subtract) {
         state.answer = Math.abs(first - second);
         state.equation = `${Math.max(first, second)} − ${Math.min(first, second)}`;
@@ -362,6 +408,7 @@
     state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.resinDrip = null;
+    state.resinHits = 0;
     if (state.level === 1) state.specialEventUntil = 0;
     state.nextResinDripAt = state.digits.length === 3
       ? performance.now() + 3800 + Math.random() * 1600
@@ -381,7 +428,7 @@
     state.deadline = Date.now() + state.remainingTimeMs;
     state.levelSelectPausedTimer = false;
     state.levelSelectPausedAt = null;
-    gameOverOverlay.hidden = true;
+    gameResultOverlay.hidden = true;
     levelSelectOverlay.hidden = true;
     clearGameFeedback();
     renderTimer();
@@ -391,13 +438,13 @@
       ? "Amber foundations · two nodes"
       : "Resin caverns · three nodes";
     levelInstructions.textContent = state.level === 1
-      ? "Practice with 6 + 6. Drag the outer bead or click a node to add one (Shift-click subtracts). Use ←/→ to choose TENS or ONES and ↑/↓ to adjust. Match each ACT column to REQ, then check before the ledger reaches zero. No resin or conveyor reversals in Level 1."
-      : "Level 2 adds three two-digit numbers. Match HUNDREDS, TENS, and ONES to their REQ targets. Follow the active conveyor arrows; every third Level 2 move reverses adjacent tracks. Move off each marked resin digit before it hardens. You have 1:25.";
+      ? "Practice with 6 + 6. Drag the outer bead or click a node to add one (Shift-click subtracts). Use ←/→ to choose TENS or ONES and ↑/↓ to adjust. Balance both columns to complete the level before the ledger reaches zero. No resin or conveyor reversals in Level 1."
+      : "Level 2 adds three two-digit numbers. Balance HUNDREDS, TENS, and ONES to complete the level. Follow the active conveyor arrows; every third Level 2 move reverses adjacent tracks. Move off each marked resin digit before it hardens; the third hit locks the ledger. You have 1:25.";
     keyboardHint.textContent = state.level === 1
       ? "← → select node · ↑ ↓ change digit · SPACE grab · ↵ check"
       : "← → follow conveyors · ↑ ↓ slide · SPACE grab · ↵ check";
     canvas.setAttribute("aria-label", state.level === 1
-      ? "Level 1 tutorial abacus with TENS and ONES nodes. Use Left and Right to select a node, Up and Down to change its digit, drag the outer bead, click to add one, or Shift-click to subtract one. Match ACT to REQ and check before the ledger timer reaches zero. Level 1 has no resin hazards or conveyor reversals."
+      ? "Level 1 tutorial abacus with TENS and ONES nodes. Use Left and Right to select a node, Up and Down to change its digit, drag the outer bead, click to add one, or Shift-click to subtract one. Match ACT to REQ to complete the level before the ledger timer reaches zero. Level 1 has no resin hazards or conveyor reversals."
       : "Level 2 abacus with HUNDREDS, TENS, and ONES nodes. Follow conveyor arrows with Left and Right, move digits with Up and Down, and avoid falling resin that blocks track positions and can knock beads back. Match ACT to REQ and check before the ledger timer reaches zero.");
     liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Actual ${columnSumExpression()}; target ${targetSumExpression()}.`;
     draw();
@@ -544,6 +591,7 @@
     const node = drip.node;
     const safeDigit = (drip.slot + 1) % TRACK_SLOT_COUNT;
     state.digits[node] = safeDigit;
+    state.resinHits += 1;
     if (state.draggingNode === node) {
       state.draggingNode = null;
       state.dragMoved = false;
@@ -551,11 +599,16 @@
     }
     if (state.keyboardDragging && state.selectedNode === node) state.keyboardDragging = false;
 
+    if (state.resinHits >= MAX_RESIN_HITS) {
+      finishGame("hazard");
+      return;
+    }
+
     if (state.deadline !== null) {
       state.deadline -= RESIN_COLLISION_PENALTY_MS;
       if (updateTimer()) return;
     }
-    liveStatus.textContent = `Hardening resin hit the ${nodeLabel(node)} bead. It was knocked to digit ${safeDigit}; 5 seconds lost.`;
+    liveStatus.textContent = `Resin hit ${state.resinHits} of ${MAX_RESIN_HITS}. The ${nodeLabel(node)} bead was knocked to digit ${safeDigit}; 5 seconds lost. A third hit ends the round.`;
   }
 
   function nodeLabel(node) {
@@ -602,6 +655,31 @@
     return `${columnValues().map((column) => column.required).join(" + ")} = ${state.answer}`;
   }
 
+  function isAnswerBalanced() {
+    return state.digits.every((digit, node) => digit === state.targetDigits[node]);
+  }
+
+  function completeVictory() {
+    if (state.result === "correct" || state.result === "gameover") return;
+    state.result = "correct";
+    state.deadline = null;
+    state.resinDrip = null;
+    state.score += 100 + Math.min(state.streak, 10) * 10;
+    state.streak += 1;
+    state.completedLevels.add(state.level);
+    if (state.level === 1) state.level1IntroPuzzleComplete = true;
+    saveLevelProgress();
+    scoreElement.textContent = String(state.score);
+    streakElement.textContent = String(state.streak);
+    liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
+    setGameFeedback(state.level === 1
+      ? "Level 1 complete — Level 2 is unlocked!"
+      : "Level 2 complete — all target columns are balanced!", "success");
+    showGameResult("victory", state.level === 1
+      ? "Every target column is balanced. Level 2 is now unlocked."
+      : "Every target column is balanced. You have cleared both cavern levels!");
+  }
+
   function checkAnswer() {
     if (updateTimer()) {
       draw();
@@ -609,26 +687,10 @@
     }
     if (state.result === "gameover") return;
     state.keyboardDragging = false;
-    if (state.result === "correct") {
-      showLevelSelect();
-      return;
-    }
+    if (state.result === "correct") return;
 
-    if (currentValue() === state.answer) {
-      state.result = "correct";
-      state.deadline = null;
-      state.resinDrip = null;
-      state.score += 100 + Math.min(state.streak, 10) * 10;
-      state.streak += 1;
-      state.completedLevels.add(state.level);
-      if (state.level === 1) state.level1IntroPuzzleComplete = true;
-      saveLevelProgress();
-      scoreElement.textContent = String(state.score);
-      streakElement.textContent = String(state.streak);
-      liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
-      setGameFeedback(state.level === 1
-        ? "Level 1 complete — Level 2 is unlocked!"
-        : "Level 2 complete — all target columns are balanced!", "success");
+    if (isAnswerBalanced()) {
+      completeVictory();
     } else {
       state.result = "incorrect";
       state.streak = 0;
@@ -637,7 +699,6 @@
       setGameFeedback("Not balanced yet. Adjust the red columns to match their target values.", "failure");
     }
     draw();
-    if (state.result === "correct") showLevelSelect();
   }
 
   function roundedRect(x, y, width, height, radius) {
@@ -1383,6 +1444,9 @@
   function draw(time) {
     if (!context) return;
     updateTimer();
+    if (state.round > 0 && state.result === "playing" && isAnswerBalanced()) {
+      completeVictory();
+    }
     const frameTime = time === undefined ? performance.now() : time;
     updateResinDrip(frameTime);
     renderGameplayHud();
@@ -1742,15 +1806,26 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  gameResultNextButton.addEventListener("click", continueAfterResult);
+  gameResultRestartButton.addEventListener("click", startRound);
   openLevelSelectButton.addEventListener("click", showLevelSelect);
   closeLevelSelectButton.addEventListener("click", hideLevelSelect);
   level1Button.addEventListener("click", () => selectLevel(1));
   level2Button.addEventListener("click", () => selectLevel(2));
-  gameOverRetryButton.addEventListener("click", startRound);
-  gameOverOverlay.addEventListener("keydown", (event) => {
+  gameResultOverlay.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
-    event.preventDefault();
-    gameOverRetryButton.focus();
+    const focusableButtons = [gameResultNextButton, gameResultRestartButton]
+      .filter((button) => !button.hidden && !button.disabled);
+    if (focusableButtons.length === 0) return;
+    const firstButton = focusableButtons[0];
+    const lastButton = focusableButtons[focusableButtons.length - 1];
+    if (event.shiftKey && document.activeElement === firstButton) {
+      event.preventDefault();
+      lastButton.focus();
+    } else if (!event.shiftKey && document.activeElement === lastButton) {
+      event.preventDefault();
+      firstButton.focus();
+    }
   });
   levelSelectOverlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {

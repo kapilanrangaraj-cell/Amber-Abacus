@@ -98,14 +98,19 @@
           </canvas>
           <p class="level-instructions" id="level-instructions"></p>
 
-          <div class="game-over-overlay" id="game-over" hidden>
-            <section class="game-over-panel" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
-              <span class="game-over-kicker">LEDGER LOCKED</span>
-              <h2 class="game-over-title" id="game-over-title">Time is up.</h2>
-              <p class="game-over-detail" id="game-over-detail"></p>
-              <button class="check-button" id="game-over-retry" type="button">
-                Try another round <span aria-hidden="true">↗</span>
-              </button>
+          <div class="game-result-overlay" id="game-result-overlay" hidden>
+            <section class="game-result-panel" id="game-result-panel" data-outcome="victory" role="dialog" aria-modal="true" aria-labelledby="game-result-title">
+              <span class="game-result-spark game-result-spark-one" aria-hidden="true">✦</span>
+              <span class="game-result-spark game-result-spark-two" aria-hidden="true">✧</span>
+              <span class="game-result-kicker" id="game-result-kicker">LEDGER BALANCED</span>
+              <h2 class="game-result-title" id="game-result-title">Amber balanced!</h2>
+              <p class="game-result-detail" id="game-result-detail"></p>
+              <div class="game-result-actions">
+                <button class="check-button" id="game-result-next" type="button">
+                  Next Level <span aria-hidden="true">↗</span>
+                </button>
+                <button class="game-result-restart" id="game-result-restart" type="button">Restart</button>
+              </div>
             </section>
           </div>
 
@@ -133,7 +138,7 @@
                     <span class="level-card-status" id="level-2-status">LOCKED</span>
                   </span>
                   <strong class="level-card-title">Resin Caverns</strong>
-                  <span class="level-card-description">Solve three-addend, three-digit sums across three nodes. Reverse active conveyors and evade warned resin drips; ledger: 1:25.</span>
+                  <span class="level-card-description">Solve three-addend, three-digit sums across three nodes. Reverse active conveyors and evade warned resin drips; three hits end the round. Ledger: 1:25.</span>
                   <span class="level-card-action" id="level-2-action">Complete Level 1 to unlock</span>
                 </button>
               </div>
