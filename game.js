@@ -88,7 +88,7 @@
       button.setAttribute("aria-pressed", String(state.level === index + 1));
     });
     roundElement.textContent = String(state.round).padStart(2, "0");
-    liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Set the node beads and check your answer.`;
+    liveStatus.textContent = `Level ${state.level}, round ${state.round}. Solve ${state.equation}. Current column sum: ${columnSumExpression()}.`;
     draw();
     canvas.focus({ preventScroll: true });
   }
@@ -130,11 +130,24 @@
   }
 
   function announceNodeValue(node) {
-    liveStatus.textContent = `${nodeLabel(node)} node: ${state.digits[node]}.`;
+    const contribution = state.digits[node] * columnWeight(node);
+    liveStatus.textContent = `${nodeLabel(node)} column: ${state.digits[node]} × ${columnWeight(node)} = ${contribution}. Column sum: ${columnSumExpression()}.`;
   }
 
   function currentValue() {
     return state.digits.reduce((value, digit) => value * 10 + digit, 0);
+  }
+
+  function columnWeight(node) {
+    return 10 ** (state.digits.length - node - 1);
+  }
+
+  function columnContributions() {
+    return state.digits.map((digit, node) => digit * columnWeight(node));
+  }
+
+  function columnSumExpression() {
+    return `${columnContributions().join(" + ")} = ${currentValue()}`;
   }
 
   function checkAnswer() {
@@ -150,12 +163,12 @@
       state.streak += 1;
       scoreElement.textContent = String(state.score);
       streakElement.textContent = String(state.streak);
-      liveStatus.textContent = `Correct! ${state.answer} is right. Your score is ${state.score}.`;
+      liveStatus.textContent = `Correct! ${state.answer} is right. Column sum: ${columnSumExpression()}. Your score is ${state.score}.`;
     } else {
       state.result = "incorrect";
       state.streak = 0;
       streakElement.textContent = "0";
-      liveStatus.textContent = `Not quite. Your abacus shows ${currentValue()}. Adjust the beads and try again.`;
+      liveStatus.textContent = `Not quite. Column sum: ${columnSumExpression()}. Adjust the beads and try again.`;
     }
     draw();
   }
@@ -707,7 +720,8 @@
         "8px 'DM Mono', monospace", highlighted ? "#f5c779" : "#b29a7a");
       drawText(String(digit), x, NODE_Y + 1,
         "30px 'DM Mono', monospace", state.result === "correct" ? "#ffcd76" : "#f2e5cf");
-      drawText(`${digit} / 9`, x, 421, "8px 'DM Mono', monospace",
+      drawText(`${digit} × ${columnWeight(index)} = ${digit * columnWeight(index)}`,
+        x, 421, "7px 'DM Mono', monospace",
         highlighted ? "#d9a65e" : "#8e7c64");
 
       for (let bead = 0; bead < BEAD_COUNT; bead += 1) {
@@ -788,11 +802,12 @@
     });
 
     context.restore();
-    drawText("RESIN COUNT", 480, 488, "8px 'DM Mono', monospace", "#b79460");
-    drawText(String(currentValue()).padStart(3, "0"), 480, 516,
+    drawText("COLUMN SUM", 480, 478, "8px 'DM Mono', monospace", "#b79460");
+    drawText(columnSumExpression(), 480, 498, "12px 'DM Mono', monospace", "#e0bd85");
+    drawText(String(currentValue()).padStart(state.digits.length, "0"), 480, 526,
       "24px 'DM Mono', monospace", state.result === "correct" ? "#ffd078" : "#f1e2ca");
     drawText("Drag the outer resin bead · inner counters show the digit · ↑ ↓ slide one slot",
-      480, 554, "10px 'DM Sans', sans-serif", "#a49177");
+      480, 562, "9px 'DM Sans', sans-serif", "#a49177");
   }
 
   function draw(time) {
@@ -939,7 +954,7 @@
     state.draggingNode = null;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    liveStatus.textContent = `${nodeLabel(node)} node set to ${state.digits[node]}.`;
+    announceNodeValue(node);
     updateHover(canvasPoint(event));
     draw();
   }
@@ -965,7 +980,7 @@
         state.selectedNode = (state.selectedNode + direction + state.digits.length) % state.digits.length;
         state.hoveredNode = null;
         canvas.style.cursor = "default";
-        liveStatus.textContent = `${nodeLabel(state.selectedNode)} node selected. Digit ${state.digits[state.selectedNode]}.`;
+        announceNodeValue(state.selectedNode);
         draw();
       }
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -976,13 +991,13 @@
       if (state.result === "correct") return;
       state.keyboardDragging = !state.keyboardDragging;
       liveStatus.textContent = state.keyboardDragging
-        ? `Picked up the ${nodeLabel(state.selectedNode)} bead. Use arrow keys to move it; press Space to release.`
-        : `${nodeLabel(state.selectedNode)} bead released at ${state.digits[state.selectedNode]}.`;
+        ? `Picked up the ${nodeLabel(state.selectedNode)} bead. Use arrow keys to move it; press Space to release. Column sum: ${columnSumExpression()}.`
+        : `${nodeLabel(state.selectedNode)} bead released. ${columnSumExpression()}.`;
       draw();
     } else if (event.key === "Escape" && state.keyboardDragging) {
       event.preventDefault();
       state.keyboardDragging = false;
-      liveStatus.textContent = `${nodeLabel(state.selectedNode)} bead released at ${state.digits[state.selectedNode]}.`;
+      liveStatus.textContent = `${nodeLabel(state.selectedNode)} bead released. ${columnSumExpression()}.`;
       draw();
     } else if (event.key === "Home") {
       event.preventDefault();
