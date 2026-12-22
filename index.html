@@ -12,7 +12,7 @@
   <body>
     <main class="game-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Amber Abacus home">
+        <a class="brand" href="#level-select-title" aria-label="Open Amber Abacus main menu">
           <span class="brand-mark" aria-hidden="true">A</span>
           <span>
             <span class="brand-name">Amber Abacus</span>
@@ -61,7 +61,7 @@
               <button class="text-button" id="open-level-select" type="button" aria-haspopup="dialog">
                 Choose level
               </button>
-              <button class="text-button" id="new-round" type="button" aria-label="Start a new round">
+              <button class="text-button" id="new-round" type="button" aria-label="Start a new round" aria-keyshortcuts="R">
                 <span aria-hidden="true">↻</span> New round
               </button>
             </div>
@@ -111,7 +111,7 @@
                 <button class="check-button" id="game-result-next" type="button">
                   Next Level <span aria-hidden="true">↗</span>
                 </button>
-                <button class="game-result-restart" id="game-result-restart" type="button">Restart</button>
+                <button class="game-result-restart" id="game-result-restart" type="button" aria-keyshortcuts="R">Restart</button>
               </div>
             </section>
           </div>
@@ -157,7 +157,7 @@
               <span class="hint-key">SHIFT + CLICK</span> subtract one
             </p>
             <div class="action-group">
-              <span class="keyboard-hint" id="keyboard-hint">← → follow conveyors <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check</span>
+              <span class="keyboard-hint" id="keyboard-hint">← → follow conveyors <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check <span aria-hidden="true">·</span> R restart</span>
               <button class="sound-toggle" id="sound-toggle" type="button" aria-label="Mute sounds" aria-pressed="true">
                 <span class="sound-toggle-icon" id="sound-toggle-icon" aria-hidden="true">♫</span>
                 <span class="sound-toggle-label" id="sound-toggle-label">Sound on</span>

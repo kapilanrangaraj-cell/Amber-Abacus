@@ -31,6 +31,8 @@
   backdropCanvas.width = WIDTH;
   backdropCanvas.height = HEIGHT;
   const backdropContext = backdropCanvas.getContext("2d");
+  const activeCounterBeadSprite = createCounterBeadSprite(true);
+  const inactiveCounterBeadSprite = createCounterBeadSprite(false);
   let backdropReady = false;
   const scoreElement = document.getElementById("score");
   const streakElement = document.getElementById("streak");
@@ -125,6 +127,40 @@
   };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function createCounterBeadSprite(active) {
+    const sprite = document.createElement("canvas");
+    const size = COUNTER_BEAD_RADIUS * 2 + 2;
+    sprite.width = size;
+    sprite.height = size;
+    const spriteContext = sprite.getContext("2d");
+    if (spriteContext === null) return null;
+
+    const center = size / 2;
+    const resin = spriteContext.createRadialGradient(
+      center - 1, center - 1, 0.5, center, center, COUNTER_BEAD_RADIUS + 1
+    );
+    if (active) {
+      resin.addColorStop(0, "#fff0bc");
+      resin.addColorStop(0.4, "#f6bd63");
+      resin.addColorStop(1, "#b66527");
+    } else {
+      resin.addColorStop(0, "#806548");
+      resin.addColorStop(0.6, "#493825");
+      resin.addColorStop(1, "#2c2218");
+    }
+
+    spriteContext.beginPath();
+    spriteContext.arc(center, center, COUNTER_BEAD_RADIUS, 0, Math.PI * 2);
+    spriteContext.fillStyle = resin;
+    spriteContext.fill();
+    spriteContext.strokeStyle = active
+      ? "rgba(255, 226, 164, 0.86)"
+      : "rgba(226, 197, 154, 0.3)";
+    spriteContext.lineWidth = 1;
+    spriteContext.stroke();
+    return sprite;
+  }
 
   function prepareAudio() {
     if (!soundEnabled) return null;
@@ -409,6 +445,20 @@
   }
 
   function renderGameplayHud() {
+    if (state.round === 0) {
+      updateHudText(hudLevel, "READY");
+      updateHudText(hudRound, "Choose a level");
+      updateHudText(hudTargetLabel, "TARGET COLUMNS");
+      updateHudText(hudActualLabel, "ACTUAL COLUMNS");
+      updateHudText(hudTargetValues, "—");
+      updateHudText(hudActualValues, "—");
+      hudActualValues.classList.remove("is-balanced", "is-unbalanced");
+      updateHudText(hudConveyors, "—");
+      updateHudText(hudHazard, "—");
+      hudHazard.classList.remove("is-safe", "is-clear", "is-warning", "is-blocked");
+      return;
+    }
+
     const levelName = state.level === 1 ? "Amber Foundations" : "Resin Caverns";
     const columns = columnValues();
     const columnNames = columns.map((_, index) => nodeLabel(index)).join(" / ");
@@ -478,8 +528,11 @@
 
   function renderTimer() {
     const secondsRemaining = Math.ceil(state.remainingTimeMs / 1000);
-    const displayTime = formatTime(state.remainingTimeMs);
+    const displayTime = state.round === 0 ? "READY" : formatTime(state.remainingTimeMs);
     if (timerElement.textContent !== displayTime) timerElement.textContent = displayTime;
+    timerElement.setAttribute("aria-label", state.round === 0
+      ? "Timer ready"
+      : state.result === "gameover" ? "Ledger locked" : "Time remaining");
     timerItem.classList.toggle("is-urgent", secondsRemaining > 0 && secondsRemaining <= 10);
     timerItem.classList.toggle("is-locked", state.result === "gameover");
   }
@@ -526,16 +579,15 @@
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
     state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
+    state.level2ActivationCount = 0;
+    state.specialEventUntil = 0;
     state.resinDrip = null;
     state.resinHits = 0;
-    if (state.level === 1) state.specialEventUntil = 0;
     state.nextResinDripAt = state.digits.length === 3
       ? performance.now() + 3800 + Math.random() * 1600
       : 0;
-    if (state.conveyorDirections.length !== state.digits.length - 1) {
-      state.conveyorDirections = Array(state.digits.length - 1).fill(1);
-      state.conveyorAnimations = Array(state.digits.length - 1).fill(null);
-    }
+    state.conveyorDirections = Array(state.digits.length - 1).fill(1);
+    state.conveyorAnimations = Array(state.digits.length - 1).fill(null);
     state.selectedNode = state.level === 2 ? 0 : state.digits.length - 1;
     state.draggingNode = null;
     state.dragMoved = false;
@@ -550,8 +602,8 @@
     gameResultOverlay.hidden = true;
     levelSelectOverlay.hidden = true;
     clearGameFeedback();
-    renderTimer();
     state.round += 1;
+    renderTimer();
     roundElement.textContent = String(state.round).padStart(2, "0");
     roundCaption.textContent = state.level === 1
       ? "Amber foundations · two nodes"
@@ -560,8 +612,8 @@
       ? "Practice with 6 + 6. Drag the outer bead or click a node to add one (Shift-click subtracts). Use ←/→ to choose TENS or ONES and ↑/↓ to adjust. Balance both columns to complete the level before the ledger reaches zero. No resin or conveyor reversals in Level 1."
       : "Level 2 adds three two-digit numbers. Balance HUNDREDS, TENS, and ONES to complete the level. Follow the active conveyor arrows; every third Level 2 move reverses adjacent tracks. Move off each marked resin digit before it hardens; the third hit locks the ledger. You have 1:25.";
     keyboardHint.textContent = state.level === 1
-      ? "← → select node · ↑ ↓ change digit · SPACE grab · ↵ check"
-      : "← → follow conveyors · ↑ ↓ slide · SPACE grab · ↵ check";
+      ? "← → select node · ↑ ↓ change digit · SPACE grab · ↵ check · R restart"
+      : "← → follow conveyors · ↑ ↓ slide · SPACE grab · ↵ check · R restart";
     canvas.setAttribute("aria-label", state.level === 1
       ? "Level 1 tutorial abacus with TENS and ONES nodes. Use Left and Right to select a node, Up and Down to change its digit, drag the outer bead, click to add one, or Shift-click to subtract one. Match ACT to REQ to complete the level before the ledger timer reaches zero. Level 1 has no resin hazards or conveyor reversals."
       : "Level 2 abacus with HUNDREDS, TENS, and ONES nodes. Follow conveyor arrows with Left and Right, move digits with Up and Down, and avoid falling resin that blocks track positions and can knock beads back. Match ACT to REQ and check before the ledger timer reaches zero.");
@@ -803,6 +855,7 @@
     state.completedLevels.add(state.level);
     if (state.level === 1) state.level1IntroPuzzleComplete = true;
     saveLevelProgress();
+    updateLevelSelect();
     scoreElement.textContent = String(state.score);
     streakElement.textContent = String(state.streak);
     liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
@@ -1434,26 +1487,15 @@
         const beadX = x + Math.cos(angle) * COUNTER_RING_RADIUS;
         const beadY = NODE_Y + Math.sin(angle) * COUNTER_RING_RADIUS;
         const active = bead < digit;
-        const resin = context.createRadialGradient(beadX - 1, beadY - 1, 0.5,
-          beadX, beadY, COUNTER_BEAD_RADIUS + 1);
-        if (active) {
-          resin.addColorStop(0, "#fff0bc");
-          resin.addColorStop(0.4, "#f6bd63");
-          resin.addColorStop(1, "#b66527");
+        const beadSprite = active ? activeCounterBeadSprite : inactiveCounterBeadSprite;
+        if (beadSprite !== null) {
+          context.drawImage(beadSprite, beadX - beadSprite.width / 2, beadY - beadSprite.height / 2);
         } else {
-          resin.addColorStop(0, "#806548");
-          resin.addColorStop(0.6, "#493825");
-          resin.addColorStop(1, "#2c2218");
+          context.beginPath();
+          context.arc(beadX, beadY, COUNTER_BEAD_RADIUS, 0, Math.PI * 2);
+          context.fillStyle = active ? "#f6bd63" : "#493825";
+          context.fill();
         }
-
-        context.beginPath();
-        context.arc(beadX, beadY, COUNTER_BEAD_RADIUS, 0, Math.PI * 2);
-        context.fillStyle = resin;
-        context.fill();
-        context.shadowBlur = 0;
-        context.strokeStyle = active ? "rgba(255, 226, 164, 0.86)" : "rgba(226, 197, 154, 0.3)";
-        context.lineWidth = 1;
-        context.stroke();
       }
 
       context.beginPath();
@@ -1961,6 +2003,10 @@
 
   checkButton.addEventListener("click", checkAnswer);
   newRoundButton.addEventListener("click", startRound);
+  document.querySelector(".brand").addEventListener("click", (event) => {
+    event.preventDefault();
+    showLevelSelect();
+  });
   soundToggle.addEventListener("click", () => {
     soundEnabled = !soundEnabled;
     renderSoundToggle();
@@ -1972,6 +2018,13 @@
   closeLevelSelectButton.addEventListener("click", hideLevelSelect);
   level1Button.addEventListener("click", () => selectLevel(1));
   level2Button.addEventListener("click", () => selectLevel(2));
+  window.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "r" || event.repeat || event.altKey ||
+        event.ctrlKey || event.metaKey || state.round === 0 ||
+        !levelSelectOverlay.hidden || !gameCard.contains(event.target)) return;
+    event.preventDefault();
+    startRound();
+  });
   gameResultOverlay.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     const focusableButtons = [gameResultNextButton, gameResultRestartButton]
@@ -2008,6 +2061,7 @@
   });
   window.addEventListener("resize", resizeCanvas);
   renderSoundToggle();
+  renderTimer();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) draw();
   });
