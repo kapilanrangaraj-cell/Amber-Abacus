@@ -73,7 +73,7 @@
           </div>
 
           <canvas id="game-canvas" width="960" height="580" tabindex="0"
-            aria-label="Interactive amber node abacus. Choose Level 1 with two nodes or Level 2 with three nodes. Drag the large amber bead around a node's outer circular track to set its digit. Use arrow keys to select nodes and move beads; press Space to pick up or release the selected bead, Home or End to set its digit to zero or nine, and Enter to check your answer.">
+            aria-label="Interactive amber node abacus. Conveyor arrows connect neighboring nodes and show the one-way keyboard navigation direction. Every third valid bead move reverses conveyors adjacent to the moved node. Drag the large amber bead around a node's outer circular track to set its digit. Use Left and Right to follow conveyor arrows between nodes, or while holding a bead to change its digit. Use Up and Down to change the digit, Space to pick up or release the selected bead, Home or End to set its digit to zero or nine, and Enter to check your answer.">
             Your browser does not support HTML Canvas.
           </canvas>
 
@@ -95,7 +95,7 @@
               <span class="hint-key">SHIFT + CLICK</span> subtract one
             </p>
             <div class="action-group">
-              <span class="keyboard-hint">← → node / slide <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check</span>
+              <span class="keyboard-hint">← → follow conveyors <span aria-hidden="true">·</span> ↑ ↓ slide <span aria-hidden="true">·</span> SPACE grab <span aria-hidden="true">·</span> ↵ check</span>
               <button class="check-button" id="check-answer" type="button">
                 Check answer <span aria-hidden="true">↗</span>
               </button>

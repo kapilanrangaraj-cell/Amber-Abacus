@@ -61,6 +61,8 @@
     streak: 0,
     activationCount: 0,
     specialEventUntil: 0,
+    conveyorDirections: [1],
+    conveyorAnimations: [null],
     round: 0,
     deadline: null,
     remainingTimeMs: ROUND_TIME_MS,
@@ -127,6 +129,10 @@
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
     state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
+    if (state.conveyorDirections.length !== state.digits.length - 1) {
+      state.conveyorDirections = Array(state.digits.length - 1).fill(1);
+      state.conveyorAnimations = Array(state.digits.length - 1).fill(null);
+    }
     state.selectedNode = state.digits.length - 1;
     state.draggingNode = null;
     state.dragMoved = false;
@@ -170,7 +176,7 @@
     state.selectedNode = node;
     state.digits[node] = (state.digits[node] + amount + 10) % 10;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
-    if (!registerActivation()) announceNodeValue(node);
+    if (!registerActivation(node)) announceNodeValue(node);
     draw();
   }
 
@@ -185,18 +191,37 @@
     state.digits[node] = clamp(value, 0, 9);
     const moved = state.digits[node] !== previousValue;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
-    if (moved && !registerActivation()) announceNodeValue(node);
+    if (moved && !registerActivation(node)) announceNodeValue(node);
     else if (!moved) announceNodeValue(node);
     draw();
   }
 
-  function registerActivation() {
+  function registerActivation(node) {
     if (state.result === "correct" || state.result === "gameover") return false;
     state.activationCount += 1;
     activationElement.textContent = String(state.activationCount);
 
     if (state.activationCount % 3 !== 0) return false;
 
+    const changedAt = performance.now();
+    [node - 1, node].forEach((edge) => {
+      if (edge < 0 || edge >= state.conveyorDirections.length) return;
+      const from = state.conveyorDirections[edge];
+      const to = -from;
+      const previousAnimation = state.conveyorAnimations[edge];
+      let startAngle = from === 1 ? 0 : Math.PI;
+      if (previousAnimation) {
+        const progress = clamp((changedAt - previousAnimation.startedAt) / 520, 0, 1);
+        const eased = progress * progress * (3 - 2 * progress);
+        startAngle = previousAnimation.startAngle + previousAnimation.delta * eased;
+      }
+      const targetAngle = to === 1 ? 0 : Math.PI;
+      const delta = ((targetAngle - startAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      state.conveyorDirections[edge] = to;
+      state.conveyorAnimations[edge] = reducedMotion
+        ? null
+        : { startAngle, delta, to, startedAt: changedAt };
+    });
     state.score += 25;
     scoreElement.textContent = String(state.score);
     if (state.deadline !== null) {
@@ -205,7 +230,7 @@
       renderTimer();
     }
     state.specialEventUntil = performance.now() + 1800;
-    liveStatus.textContent = `Amber surge! Activation ${state.activationCount}. Bonus: 25 points and 5 seconds added to the ledger.`;
+    liveStatus.textContent = `Amber surge! Activation ${state.activationCount}. Adjacent conveyors reversed. Bonus: 25 points and 5 seconds added to the ledger.`;
     return true;
   }
 
@@ -788,6 +813,8 @@
     context.stroke();
     context.shadowBlur = 0;
 
+    drawConveyorArrows(centers);
+
     const labelOffset = NODE_LABELS.length - centers.length;
     centers.forEach((x, index) => {
       const selected = index === state.selectedNode && state.result !== "correct";
@@ -941,6 +968,57 @@
       480, 566, "9px 'DM Sans', sans-serif", "#a49177");
   }
 
+  function drawConveyorArrows(centers) {
+    const time = performance.now();
+    for (let edge = 0; edge < state.conveyorDirections.length; edge += 1) {
+      const animation = state.conveyorAnimations[edge];
+      let direction = state.conveyorDirections[edge];
+      if (animation) {
+        const progress = clamp((time - animation.startedAt) / 520, 0, 1);
+        const eased = progress * progress * (3 - 2 * progress);
+        const angle = animation.startAngle + animation.delta * eased;
+        direction = progress < 1 ? 0 : animation.to;
+        if (progress < 1) {
+          context.save();
+          context.translate((centers[edge] + centers[edge + 1]) / 2, NODE_Y);
+          context.rotate(angle);
+          drawConveyorArrow();
+          context.restore();
+          continue;
+        }
+        state.conveyorAnimations[edge] = null;
+      }
+
+      context.save();
+      context.translate((centers[edge] + centers[edge + 1]) / 2, NODE_Y);
+      if (direction === -1) context.rotate(Math.PI);
+      drawConveyorArrow();
+      context.restore();
+    }
+  }
+
+  function drawConveyorArrow() {
+    context.beginPath();
+    context.arc(0, 0, 10, 0, Math.PI * 2);
+    context.fillStyle = "rgba(34, 24, 16, 0.96)";
+    context.fill();
+    context.strokeStyle = "rgba(255, 215, 143, 0.78)";
+    context.lineWidth = 1;
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(-5, 0);
+    context.lineTo(4, 0);
+    context.lineTo(1, -3);
+    context.moveTo(4, 0);
+    context.lineTo(1, 3);
+    context.strokeStyle = "#ffe0a2";
+    context.lineWidth = 1.7;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.stroke();
+  }
+
   function draw(time) {
     if (!context) return;
     updateTimer();
@@ -991,7 +1069,7 @@
     context.strokeStyle = "rgba(255, 215, 143, 0.82)";
     context.lineWidth = 1;
     context.stroke();
-    drawText("AMBER SURGE", 480, 185, "10px 'DM Mono', monospace", "#ffe4ad");
+    drawText("ADJACENT CONVEYORS REVERSED", 480, 185, "10px 'DM Mono', monospace", "#ffe4ad");
     drawText("+25 BONUS  ·  +5 SEC", 480, 200, "8px 'DM Mono', monospace", "#f0c67f");
     context.restore();
   }
@@ -1128,7 +1206,7 @@
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     const moved = state.dragMoved;
     state.dragMoved = false;
-    if (!moved || !registerActivation()) announceNodeValue(node);
+    if (!moved || !registerActivation(node)) announceNodeValue(node);
     updateHover(canvasPoint(event));
     draw();
   }
@@ -1157,11 +1235,20 @@
       if (state.keyboardDragging) {
         setDigit(state.selectedNode, direction);
       } else {
-        state.selectedNode = (state.selectedNode + direction + state.digits.length) % state.digits.length;
-        state.hoveredNode = null;
-        canvas.style.cursor = "default";
-        announceNodeValue(state.selectedNode);
-        draw();
+        const edge = direction > 0 ? state.selectedNode : state.selectedNode - 1;
+        if (edge < 0 || edge >= state.conveyorDirections.length ||
+            state.conveyorDirections[edge] !== direction) {
+          const travelDirection = direction > 0 ? "right" : "left";
+          liveStatus.textContent = edge < 0 || edge >= state.conveyorDirections.length
+            ? `There is no conveyor leading ${travelDirection} from the ${nodeLabel(state.selectedNode)} node. Select another node with the mouse.`
+            : `The adjacent conveyor points ${state.conveyorDirections[edge] > 0 ? "right" : "left"} and blocks travel ${travelDirection} from the ${nodeLabel(state.selectedNode)} node. Select another node with the mouse.`;
+        } else {
+          state.selectedNode += direction;
+          state.hoveredNode = null;
+          canvas.style.cursor = "default";
+          announceNodeValue(state.selectedNode);
+          draw();
+        }
       }
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
