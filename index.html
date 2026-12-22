@@ -67,6 +67,31 @@
             </div>
           </div>
 
+          <section class="gameplay-hud" aria-label="Live gameplay status">
+            <div class="hud-item hud-level">
+              <span class="hud-label">CURRENT LEVEL</span>
+              <strong class="hud-value" id="hud-level">LEVEL 1</strong>
+              <span class="hud-detail" id="hud-round">ROUND 00</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label" id="hud-target-label">TARGET COLUMNS · TENS / ONES</span>
+              <strong class="hud-value hud-target-value" id="hud-target-values">0 + 0 = 0</strong>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label" id="hud-actual-label">ACTUAL COLUMNS · TENS / ONES</span>
+              <strong class="hud-value hud-actual-value" id="hud-actual-values">0 + 0 = 0</strong>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">CONVEYOR DIRECTION</span>
+              <strong class="hud-value" id="hud-conveyors">BIDIRECTIONAL</strong>
+            </div>
+            <div class="hud-item hud-hazard">
+              <span class="hud-label">HAZARD STATUS</span>
+              <strong class="hud-value" id="hud-hazard">SAFE · NO RESIN</strong>
+            </div>
+          </section>
+          <div class="game-feedback" id="game-feedback" hidden></div>
+
           <canvas id="game-canvas" width="960" height="580" tabindex="0"
             aria-label="Interactive Amber Abacus. Choose a level to begin, follow the on-screen instructions, and match the actual columns to their required targets.">
             Your browser does not support HTML Canvas.
@@ -91,7 +116,7 @@
               </button>
               <p class="level-select-kicker">CHOOSE YOUR PATH</p>
               <h2 class="level-select-title" id="level-select-title">Select a level</h2>
-              <p class="level-select-intro">Complete each challenge to open the next part of the cavern.</p>
+              <p class="level-select-intro" id="level-select-intro">Complete each challenge to open the next part of the cavern.</p>
               <div class="level-card-grid" role="group" aria-label="Available levels">
                 <button class="level-card" id="level-1" type="button">
                   <span class="level-card-meta">

@@ -507,6 +507,98 @@ h1 span {
   cursor: default;
 }
 
+.gameplay-hud {
+  display: grid;
+  grid-template-columns: 1.05fr 1.6fr 1.6fr 2fr 1.25fr;
+  gap: 0;
+  padding: 11px 15px;
+  border-bottom: 1px solid rgba(232, 216, 191, 0.1);
+  background: rgba(15, 13, 11, 0.58);
+}
+
+.hud-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 11px;
+  border-right: 1px solid rgba(232, 216, 191, 0.1);
+}
+
+.hud-item:first-child {
+  padding-left: 4px;
+}
+
+.hud-item:last-child {
+  padding-right: 4px;
+  border-right: 0;
+}
+
+.hud-label {
+  color: #8d877d;
+  font-family: "DM Mono", monospace;
+  font-size: 7px;
+  letter-spacing: 0.09em;
+  line-height: 1.4;
+}
+
+.hud-value {
+  overflow-wrap: anywhere;
+  color: #f0dfc3;
+  font-family: "DM Mono", monospace;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.hud-detail {
+  color: #a69a87;
+  font-family: "DM Mono", monospace;
+  font-size: 7px;
+  letter-spacing: 0.05em;
+}
+
+.hud-target-value {
+  color: #e8b866;
+}
+
+.hud-actual-value.is-balanced,
+.hud-hazard.is-safe,
+.hud-hazard.is-clear {
+  color: #83d6a0;
+}
+
+.hud-actual-value.is-unbalanced,
+.hud-hazard.is-warning {
+  color: #f0bd70;
+}
+
+.hud-hazard.is-blocked {
+  color: #f18478;
+}
+
+.game-feedback {
+  padding: 10px 24px;
+  border-bottom: 1px solid rgba(232, 216, 191, 0.1);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.game-feedback[hidden] {
+  display: none;
+}
+
+.game-feedback.is-success {
+  color: #91e2aa;
+  background: rgba(49, 116, 68, 0.15);
+}
+
+.game-feedback.is-failure {
+  color: #f19a87;
+  background: rgba(140, 52, 45, 0.16);
+}
+
 #game-canvas:active {
   cursor: grabbing;
 }
@@ -671,6 +763,32 @@ button:focus-visible {
   .level-instructions {
     padding: 10px 18px 0;
     font-size: 9px;
+  }
+
+  .gameplay-hud {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 9px 10px;
+  }
+
+  .hud-item {
+    min-height: 48px;
+    padding: 6px 9px;
+  }
+
+  .hud-item:first-child {
+    padding-left: 9px;
+  }
+
+  .hud-item:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .hud-item:last-child {
+    padding-right: 9px;
+  }
+
+  .game-feedback {
+    padding: 10px 18px;
   }
 
   .action-group {

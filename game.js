@@ -35,6 +35,16 @@
   const roundCaption = document.getElementById("round-caption");
   const levelInstructions = document.getElementById("level-instructions");
   const keyboardHint = document.getElementById("keyboard-hint");
+  const hudLevel = document.getElementById("hud-level");
+  const hudRound = document.getElementById("hud-round");
+  const hudTargetLabel = document.getElementById("hud-target-label");
+  const hudActualLabel = document.getElementById("hud-actual-label");
+  const hudTargetValues = document.getElementById("hud-target-values");
+  const hudActualValues = document.getElementById("hud-actual-values");
+  const hudConveyors = document.getElementById("hud-conveyors");
+  const hudHazard = document.getElementById("hud-hazard");
+  const gameFeedback = document.getElementById("game-feedback");
+  const levelSelectIntro = document.getElementById("level-select-intro");
   const liveStatus = document.getElementById("live-status");
   const checkButton = document.getElementById("check-answer");
   const newRoundButton = document.getElementById("new-round");
@@ -145,6 +155,13 @@
         ? "Start Level 2"
         : "Complete Level 1 to unlock";
     levelProgressNote.hidden = state.progressStorageAvailable;
+    levelSelectIntro.textContent = state.result === "correct"
+      ? state.level === 1
+        ? "Level 1 complete — Level 2 is unlocked. Choose a level to continue."
+        : "Level 2 complete — all target columns balanced. Choose a level to continue."
+      : level1Completed
+        ? "Level 1 is complete. Level 2 is unlocked whenever you're ready."
+        : "Complete Level 1 to open the more challenging Resin Caverns.";
   }
 
   function showLevelSelect() {
@@ -192,6 +209,73 @@
     state.level = level;
     levelSelectOverlay.hidden = true;
     startRound();
+  }
+
+  function setGameFeedback(message, type) {
+    gameFeedback.textContent = message;
+    gameFeedback.className = `game-feedback is-${type}`;
+    gameFeedback.hidden = false;
+  }
+
+  function clearGameFeedback() {
+    gameFeedback.textContent = "";
+    gameFeedback.className = "game-feedback";
+    gameFeedback.hidden = true;
+  }
+
+  function clearIncorrectFeedback() {
+    if (state.result !== "incorrect") return;
+    state.result = "playing";
+    clearGameFeedback();
+  }
+
+  function updateHudText(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+
+  function renderGameplayHud() {
+    const levelName = state.level === 1 ? "Amber Foundations" : "Resin Caverns";
+    const columns = columnValues();
+    const columnNames = columns.map((_, index) => nodeLabel(index)).join(" / ");
+    const targetSum = targetSumExpression();
+    const actualSum = columnSumExpression();
+    const allBalanced = columns.every((column) => column.balanced);
+    const trackDirections = state.level === 1
+      ? "BIDIRECTIONAL · FIXED"
+      : state.conveyorDirections.map((direction, edge) =>
+        `${nodeLabel(edge)} ${direction > 0 ? "→" : "←"} ${nodeLabel(edge + 1)}`
+      ).join(" · ");
+    let hazardText = "SAFE · NO RESIN";
+    let hazardClass = "is-safe";
+    if (state.level === 2) {
+      if (state.resinDrip === null) {
+        hazardText = "CLEAR · NO ACTIVE DRIP";
+        hazardClass = "is-clear";
+      } else if (state.resinDrip.phase === "falling") {
+        hazardText = `INCOMING · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot}`;
+        hazardClass = "is-warning";
+      } else {
+        hazardText = `BLOCKED · ${nodeLabel(state.resinDrip.node)} ${state.resinDrip.slot}`;
+        hazardClass = "is-blocked";
+      }
+    }
+
+    updateHudText(hudLevel, `LEVEL ${state.level}`);
+    updateHudText(hudRound, state.round === 0
+      ? levelName
+      : `${levelName} · ROUND ${String(state.round).padStart(2, "0")}`);
+    updateHudText(hudTargetLabel, `TARGET COLUMNS · ${columnNames}`);
+    updateHudText(hudActualLabel, `ACTUAL COLUMNS · ${columnNames}`);
+    updateHudText(hudTargetValues, targetSum);
+    updateHudText(hudActualValues, actualSum);
+    hudActualValues.classList.toggle("is-balanced", allBalanced);
+    hudActualValues.classList.toggle("is-unbalanced", !allBalanced);
+    updateHudText(hudConveyors, trackDirections);
+    updateHudText(hudHazard, hazardText);
+    if (!hudHazard.classList.contains(hazardClass)) {
+      hudHazard.classList.remove("is-safe", "is-clear", "is-warning", "is-blocked");
+      hudHazard.classList.add(hazardClass);
+    }
   }
 
   function generateLevelTwoPuzzle() {
@@ -242,6 +326,7 @@
     gameOverDetail.textContent = `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
     gameOverOverlay.hidden = false;
     liveStatus.textContent = `Time is up. The ledger is locked. Actual ${currentValue()}; required ${state.answer}. Start another round to retry.`;
+    setGameFeedback("Time is up. The ledger is locked; retry this level to try again.", "failure");
     gameOverRetryButton.focus({ preventScroll: true });
     return true;
   }
@@ -298,6 +383,7 @@
     state.levelSelectPausedAt = null;
     gameOverOverlay.hidden = true;
     levelSelectOverlay.hidden = true;
+    clearGameFeedback();
     renderTimer();
     state.round += 1;
     roundElement.textContent = String(state.round).padStart(2, "0");
@@ -355,6 +441,7 @@
       draw();
       return;
     }
+    clearIncorrectFeedback();
     state.digits[node] = nextDigit;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (!registerActivation(node)) announceNodeValue(node);
@@ -375,6 +462,7 @@
       draw();
       return;
     }
+    if (nextDigit !== previousValue) clearIncorrectFeedback();
     state.digits[node] = nextDigit;
     const moved = state.digits[node] !== previousValue;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
@@ -538,11 +626,15 @@
       scoreElement.textContent = String(state.score);
       streakElement.textContent = String(state.streak);
       liveStatus.textContent = `Correct! Every column is balanced. ${columnSumExpression()}. Your score is ${state.score}.`;
+      setGameFeedback(state.level === 1
+        ? "Level 1 complete — Level 2 is unlocked!"
+        : "Level 2 complete — all target columns are balanced!", "success");
     } else {
       state.result = "incorrect";
       state.streak = 0;
       streakElement.textContent = "0";
       liveStatus.textContent = `Not quite. Actual ${columnSumExpression()}; required ${targetSumExpression()}. Adjust the unbalanced columns and try again.`;
+      setGameFeedback("Not balanced yet. Adjust the red columns to match their target values.", "failure");
     }
     draw();
     if (state.result === "correct") showLevelSelect();
@@ -1293,6 +1385,7 @@
     updateTimer();
     const frameTime = time === undefined ? performance.now() : time;
     updateResinDrip(frameTime);
+    renderGameplayHud();
     context.clearRect(0, 0, WIDTH, HEIGHT);
     drawCavernBackdrop();
 
@@ -1481,6 +1574,7 @@
       draw();
       return;
     }
+    if (nextValue !== state.digits[node]) clearIncorrectFeedback();
     state.dragBlocked = false;
     state.selectedNode = node;
     state.sliderAngles[node] = angle;
