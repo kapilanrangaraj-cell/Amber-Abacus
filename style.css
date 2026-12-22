@@ -143,6 +143,11 @@ button {
   color: #f18478;
 }
 
+.activation-item strong {
+  color: #e6a94f;
+  font-variant-numeric: tabular-nums;
+}
+
 .game-content {
   width: min(900px, 100%);
   margin: 0 auto;
@@ -558,7 +563,16 @@ button:focus-visible {
   }
 
   .scoreboard {
-    gap: 12px;
+    gap: 5px;
+  }
+
+  .score-item {
+    min-width: 32px;
+  }
+
+  .score-label {
+    font-size: 7px;
+    letter-spacing: 0.035em;
   }
 
   .intro {
@@ -601,6 +615,21 @@ button:focus-visible {
     gap: 8px;
     padding: 0 9px;
     font-size: 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  .scoreboard {
+    gap: 2px;
+  }
+
+  .score-item {
+    min-width: 24px;
+  }
+
+  .score-label {
+    font-size: 5px;
+    letter-spacing: 0;
   }
 }
 

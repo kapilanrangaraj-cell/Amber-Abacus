@@ -21,6 +21,7 @@
   const context = canvas.getContext("2d");
   const scoreElement = document.getElementById("score");
   const streakElement = document.getElementById("streak");
+  const activationElement = document.getElementById("activation-count");
   const timerElement = document.getElementById("timer");
   const timerItem = timerElement.parentElement;
   const roundElement = document.getElementById("round");
@@ -53,10 +54,13 @@
     sliderAngles: [START_ANGLE, START_ANGLE],
     selectedNode: 1,
     draggingNode: null,
+    dragMoved: false,
     keyboardDragging: false,
     hoveredNode: null,
     score: 0,
     streak: 0,
+    activationCount: 0,
+    specialEventUntil: 0,
     round: 0,
     deadline: null,
     remainingTimeMs: ROUND_TIME_MS,
@@ -92,6 +96,7 @@
     state.result = "gameover";
     state.keyboardDragging = false;
     state.draggingNode = null;
+    state.dragMoved = false;
     renderTimer();
     gameOverDetail.textContent = `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
     gameOverOverlay.hidden = false;
@@ -124,6 +129,7 @@
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.selectedNode = state.digits.length - 1;
     state.draggingNode = null;
+    state.dragMoved = false;
     state.keyboardDragging = false;
     state.hoveredNode = null;
     state.result = "playing";
@@ -164,7 +170,7 @@
     state.selectedNode = node;
     state.digits[node] = (state.digits[node] + amount + 10) % 10;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
-    announceNodeValue(node);
+    if (!registerActivation()) announceNodeValue(node);
     draw();
   }
 
@@ -175,10 +181,32 @@
     }
     if (state.result === "correct" || state.result === "gameover") return;
     state.selectedNode = node;
+    const previousValue = state.digits[node];
     state.digits[node] = clamp(value, 0, 9);
+    const moved = state.digits[node] !== previousValue;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
-    announceNodeValue(node);
+    if (moved && !registerActivation()) announceNodeValue(node);
+    else if (!moved) announceNodeValue(node);
     draw();
+  }
+
+  function registerActivation() {
+    if (state.result === "correct" || state.result === "gameover") return false;
+    state.activationCount += 1;
+    activationElement.textContent = String(state.activationCount);
+
+    if (state.activationCount % 3 !== 0) return false;
+
+    state.score += 25;
+    scoreElement.textContent = String(state.score);
+    if (state.deadline !== null) {
+      state.deadline += 5000;
+      state.remainingTimeMs = Math.max(0, state.deadline - Date.now());
+      renderTimer();
+    }
+    state.specialEventUntil = performance.now() + 1800;
+    liveStatus.textContent = `Amber surge! Activation ${state.activationCount}. Bonus: 25 points and 5 seconds added to the ledger.`;
+    return true;
   }
 
   function nodeLabel(node) {
@@ -939,9 +967,33 @@
         480, 169, "8px 'DM Mono', monospace", "#d9a353");
     }
 
+    drawSpecialEvent(frameTime);
     updateSliderPositions();
     drawAbacus();
     drawAtmosphericParticles(frameTime);
+  }
+
+  function drawSpecialEvent(time) {
+    const remaining = state.specialEventUntil - time;
+    if (remaining <= 0) {
+      state.specialEventUntil = 0;
+      return;
+    }
+
+    context.save();
+    context.globalAlpha = Math.min(1, remaining / 350);
+    roundedRect(340, 174, 280, 38, 12);
+    context.fillStyle = "rgba(102, 59, 25, 0.9)";
+    context.shadowColor = "rgba(255, 174, 69, 0.9)";
+    context.shadowBlur = 18;
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(255, 215, 143, 0.82)";
+    context.lineWidth = 1;
+    context.stroke();
+    drawText("AMBER SURGE", 480, 185, "10px 'DM Mono', monospace", "#ffe4ad");
+    drawText("+25 BONUS  ·  +5 SEC", 480, 200, "8px 'DM Mono', monospace", "#f0c67f");
+    context.restore();
   }
 
   function updateSliderPositions() {
@@ -1004,7 +1056,9 @@
     const angle = Math.atan2(point.y - NODE_Y, point.x - centerX);
     state.selectedNode = node;
     state.sliderAngles[node] = angle;
-    state.digits[node] = valueAtTrackAngle(angle);
+    const nextValue = valueAtTrackAngle(angle);
+    if (nextValue !== state.digits[node]) state.dragMoved = true;
+    state.digits[node] = nextValue;
     draw();
   }
 
@@ -1034,6 +1088,7 @@
 
     if (hit.distance >= TRACK_RADIUS - 10 && hit.distance <= TRACK_RADIUS + 10) {
       state.draggingNode = hit.node;
+      state.dragMoved = false;
       canvas.style.cursor = "grabbing";
       canvas.setPointerCapture(event.pointerId);
       updateDraggedSlider(hit.node, point);
@@ -1064,10 +1119,16 @@
   function endSliderDrag(event) {
     if (state.draggingNode === null) return;
     const node = state.draggingNode;
+    if (updateTimer()) {
+      draw();
+      return;
+    }
     state.draggingNode = null;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    announceNodeValue(node);
+    const moved = state.dragMoved;
+    state.dragMoved = false;
+    if (!moved || !registerActivation()) announceNodeValue(node);
     updateHover(canvasPoint(event));
     draw();
   }
@@ -1153,6 +1214,7 @@
   startRound();
   if (!reducedMotion) window.requestAnimationFrame(animate);
   else window.setInterval(() => {
-    if (updateTimer()) draw();
+    const expired = updateTimer();
+    if (expired || state.specialEventUntil > 0) draw();
   }, 250);
 })();
