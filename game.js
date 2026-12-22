@@ -26,7 +26,12 @@
   const canvas = document.getElementById("game-canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  const context = canvas.getContext("2d");
+  let context = canvas.getContext("2d");
+  const backdropCanvas = document.createElement("canvas");
+  backdropCanvas.width = WIDTH;
+  backdropCanvas.height = HEIGHT;
+  const backdropContext = backdropCanvas.getContext("2d");
+  let backdropReady = false;
   const scoreElement = document.getElementById("score");
   const streakElement = document.getElementById("streak");
   const activationElement = document.getElementById("activation-count");
@@ -531,7 +536,7 @@
       state.conveyorDirections = Array(state.digits.length - 1).fill(1);
       state.conveyorAnimations = Array(state.digits.length - 1).fill(null);
     }
-    state.selectedNode = state.digits.length - 1;
+    state.selectedNode = state.level === 2 ? 0 : state.digits.length - 1;
     state.draggingNode = null;
     state.dragMoved = false;
     state.dragBlocked = false;
@@ -974,6 +979,25 @@
     vignette.addColorStop(1, "rgba(5, 5, 5, 0.28)");
     context.fillStyle = vignette;
     context.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function drawCachedCavernBackdrop() {
+    if (backdropContext === null) {
+      drawCavernBackdrop();
+      return;
+    }
+
+    if (!backdropReady) {
+      const visibleContext = context;
+      context = backdropContext;
+      try {
+        drawCavernBackdrop();
+        backdropReady = true;
+      } finally {
+        context = visibleContext;
+      }
+    }
+    context.drawImage(backdropCanvas, 0, 0);
   }
 
   function drawAncientPlatform() {
@@ -1582,7 +1606,7 @@
     updateResinDrip(frameTime);
     renderGameplayHud();
     context.clearRect(0, 0, WIDTH, HEIGHT);
-    drawCavernBackdrop();
+    drawCachedCavernBackdrop();
 
     drawText("SOLVE THE EQUATION", 480, 42, "9px 'DM Mono', monospace", "#9d917e");
     drawText(state.equation, 480, 91, "36px 'Playfair Display', Georgia, serif", "#f0e5d2");
