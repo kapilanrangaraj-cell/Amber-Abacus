@@ -10,6 +10,11 @@
   const COUNTER_RING_RADIUS = 32;
   const COUNTER_BEAD_RADIUS = 4;
   const SLIDER_BEAD_RADIUS = 8;
+  const RESIN_WARNING_MS = 1100;
+  const RESIN_BLOCKED_MS = 3200;
+  const RESIN_NEXT_DRIP_MS = 2300;
+  const RESIN_DRIP_VARIANCE_MS = 1400;
+  const RESIN_COLLISION_PENALTY_MS = 5000;
   const START_ANGLE = -Math.PI / 2;
   const NODE_Y = 346;
   const NODE_RADIUS = 65;
@@ -55,12 +60,15 @@
     selectedNode: 1,
     draggingNode: null,
     dragMoved: false,
+    dragBlocked: false,
     keyboardDragging: false,
     hoveredNode: null,
     score: 0,
     streak: 0,
     activationCount: 0,
     specialEventUntil: 0,
+    resinDrip: null,
+    nextResinDripAt: 0,
     conveyorDirections: [1],
     conveyorAnimations: [null],
     round: 0,
@@ -99,6 +107,7 @@
     state.keyboardDragging = false;
     state.draggingNode = null;
     state.dragMoved = false;
+    state.dragBlocked = false;
     renderTimer();
     gameOverDetail.textContent = `The ledger locked before ${state.answer} could be balanced. Actual ${currentValue()}; required ${state.answer}.`;
     gameOverOverlay.hidden = false;
@@ -129,6 +138,10 @@
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
     state.targetDigits = String(state.answer).padStart(state.digits.length, "0").split("").map(Number);
     state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
+    state.resinDrip = null;
+    state.nextResinDripAt = state.digits.length === 3
+      ? performance.now() + 3800 + Math.random() * 1600
+      : 0;
     if (state.conveyorDirections.length !== state.digits.length - 1) {
       state.conveyorDirections = Array(state.digits.length - 1).fill(1);
       state.conveyorAnimations = Array(state.digits.length - 1).fill(null);
@@ -136,6 +149,7 @@
     state.selectedNode = state.digits.length - 1;
     state.draggingNode = null;
     state.dragMoved = false;
+    state.dragBlocked = false;
     state.keyboardDragging = false;
     state.hoveredNode = null;
     state.result = "playing";
@@ -167,6 +181,16 @@
     return Math.round(relativeAngle / (circle / TRACK_SLOT_COUNT)) % TRACK_SLOT_COUNT;
   }
 
+  function isResinSlotBlocked(node, digit) {
+    const drip = state.resinDrip;
+    return state.level === 2 && drip !== null && drip.phase === "hardened" &&
+      drip.node === node && drip.slot === digit && performance.now() < drip.blockedUntil;
+  }
+
+  function announceBlockedResin(node, digit) {
+    liveStatus.textContent = `Hardened resin blocks digit ${digit} on the ${nodeLabel(node)} node. Move to another open position.`;
+  }
+
   function setDigit(node, amount) {
     if (updateTimer()) {
       draw();
@@ -174,7 +198,13 @@
     }
     if (state.result === "correct" || state.result === "gameover") return;
     state.selectedNode = node;
-    state.digits[node] = (state.digits[node] + amount + 10) % 10;
+    const nextDigit = (state.digits[node] + amount + 10) % 10;
+    if (isResinSlotBlocked(node, nextDigit)) {
+      announceBlockedResin(node, nextDigit);
+      draw();
+      return;
+    }
+    state.digits[node] = nextDigit;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (!registerActivation(node)) announceNodeValue(node);
     draw();
@@ -188,7 +218,13 @@
     if (state.result === "correct" || state.result === "gameover") return;
     state.selectedNode = node;
     const previousValue = state.digits[node];
-    state.digits[node] = clamp(value, 0, 9);
+    const nextDigit = clamp(value, 0, 9);
+    if (isResinSlotBlocked(node, nextDigit)) {
+      announceBlockedResin(node, nextDigit);
+      draw();
+      return;
+    }
+    state.digits[node] = nextDigit;
     const moved = state.digits[node] !== previousValue;
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (moved && !registerActivation(node)) announceNodeValue(node);
@@ -232,6 +268,52 @@
     state.specialEventUntil = performance.now() + 1800;
     liveStatus.textContent = `Amber surge! Activation ${state.activationCount}. Adjacent conveyors reversed. Bonus: 25 points and 5 seconds added to the ledger.`;
     return true;
+  }
+
+  function updateResinDrip(time) {
+    if (state.level !== 2 || state.result === "correct" || state.result === "gameover") return;
+
+    if (state.resinDrip === null) {
+      if (time < state.nextResinDripAt) return;
+      const node = Math.floor(Math.random() * state.digits.length);
+      const slot = Math.floor(Math.random() * TRACK_SLOT_COUNT);
+      state.resinDrip = { node, slot, phase: "falling", startedAt: time, blockedUntil: 0 };
+      liveStatus.textContent = `Resin falling toward digit ${slot} on the ${nodeLabel(node)} node. Move the bead before it hardens.`;
+      return;
+    }
+
+    const drip = state.resinDrip;
+    if (drip.phase === "falling" && time - drip.startedAt >= RESIN_WARNING_MS) {
+      drip.phase = "hardened";
+      drip.blockedUntil = time + RESIN_BLOCKED_MS;
+      if (state.digits[drip.node] === drip.slot) {
+        resolveResinCollision(drip);
+      } else {
+        liveStatus.textContent = `Resin hardened on digit ${drip.slot} of the ${nodeLabel(drip.node)} node. The position is blocked briefly.`;
+      }
+    } else if (drip.phase === "hardened" && time >= drip.blockedUntil) {
+      state.resinDrip = null;
+      state.nextResinDripAt = time + RESIN_NEXT_DRIP_MS + Math.random() * RESIN_DRIP_VARIANCE_MS;
+      liveStatus.textContent = `Resin cleared from digit ${drip.slot} on the ${nodeLabel(drip.node)} node. The position is open again.`;
+    }
+  }
+
+  function resolveResinCollision(drip) {
+    const node = drip.node;
+    const safeDigit = (drip.slot + 1) % TRACK_SLOT_COUNT;
+    state.digits[node] = safeDigit;
+    if (state.draggingNode === node) {
+      state.draggingNode = null;
+      state.dragMoved = false;
+      state.dragBlocked = false;
+    }
+    if (state.keyboardDragging && state.selectedNode === node) state.keyboardDragging = false;
+
+    if (state.deadline !== null) {
+      state.deadline -= RESIN_COLLISION_PENALTY_MS;
+      if (updateTimer()) return;
+    }
+    liveStatus.textContent = `Hardening resin hit the ${nodeLabel(node)} bead. It was knocked to digit ${safeDigit}; 5 seconds lost.`;
   }
 
   function nodeLabel(node) {
@@ -293,6 +375,7 @@
     if (currentValue() === state.answer) {
       state.result = "correct";
       state.deadline = null;
+      state.resinDrip = null;
       state.score += 100 + Math.min(state.streak, 10) * 10;
       state.streak += 1;
       scoreElement.textContent = String(state.score);
@@ -789,7 +872,14 @@
     context.strokeStyle = "rgba(207, 151, 77, 0.16)";
     context.lineWidth = 1;
     context.stroke();
-    drawText("CONNECTED RESIN NODES", 480, 218, "8px 'DM Mono', monospace", "#c89a5c");
+    const drip = state.resinDrip;
+    const boardLabel = drip === null
+      ? "CONNECTED RESIN NODES"
+      : drip.phase === "falling"
+        ? `RESIN FALLING · ${nodeLabel(drip.node)} · DIGIT ${drip.slot}`
+        : `HARDENED RESIN · ${nodeLabel(drip.node)} · DIGIT ${drip.slot} BLOCKED`;
+    drawText(boardLabel, 480, 218, "8px 'DM Mono', monospace",
+      drip === null ? "#c89a5c" : "#ff9b72");
 
     const centers = nodeCenters();
     const track = context.createLinearGradient(centers[0], NODE_Y, centers[centers.length - 1], NODE_Y);
@@ -1023,6 +1113,7 @@
     if (!context) return;
     updateTimer();
     const frameTime = time === undefined ? performance.now() : time;
+    updateResinDrip(frameTime);
     context.clearRect(0, 0, WIDTH, HEIGHT);
     drawCavernBackdrop();
 
@@ -1048,7 +1139,78 @@
     drawSpecialEvent(frameTime);
     updateSliderPositions();
     drawAbacus();
+    drawResinDrip(frameTime);
     drawAtmosphericParticles(frameTime);
+  }
+
+  function drawResinDrip(time) {
+    const drip = state.resinDrip;
+    if (drip === null) return;
+
+    const x = nodeCenters()[drip.node] + Math.cos(slotAngle(drip.slot)) * TRACK_RADIUS;
+    const targetY = NODE_Y + Math.sin(slotAngle(drip.slot)) * TRACK_RADIUS;
+    const pulse = 0.5 + (Math.sin(time * 0.012) + 1) * 2;
+    context.save();
+    context.globalCompositeOperation = "lighter";
+
+    context.beginPath();
+    context.arc(x, targetY, 12 + pulse, 0, Math.PI * 2);
+    context.strokeStyle = "rgba(255, 119, 75, 0.9)";
+    context.lineWidth = 2;
+    context.shadowColor = "rgba(255, 86, 54, 0.95)";
+    context.shadowBlur = 14;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    if (drip.phase === "falling") {
+      const progress = clamp((time - drip.startedAt) / RESIN_WARNING_MS, 0, 1);
+      const dropY = -8 + (targetY + 8) * progress;
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, dropY - 5);
+      context.strokeStyle = "rgba(255, 151, 87, 0.55)";
+      context.lineWidth = 2;
+      context.shadowColor = "rgba(255, 119, 58, 0.9)";
+      context.shadowBlur = 9;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      context.beginPath();
+      context.ellipse(x, dropY, 5, 8, 0, 0, Math.PI * 2);
+      const resin = context.createRadialGradient(x - 2, dropY - 3, 1, x, dropY, 9);
+      resin.addColorStop(0, "#fff0b0");
+      resin.addColorStop(0.45, "#ffb14f");
+      resin.addColorStop(1, "#e65b35");
+      context.fillStyle = resin;
+      context.shadowColor = "#ff783f";
+      context.shadowBlur = 15;
+      context.fill();
+    } else {
+      context.beginPath();
+      context.ellipse(x, targetY, 9, 7, 0.25, 0, Math.PI * 2);
+      const resin = context.createRadialGradient(x - 3, targetY - 3, 1, x, targetY, 12);
+      resin.addColorStop(0, "#ffe6a2");
+      resin.addColorStop(0.48, "#e89a43");
+      resin.addColorStop(1, "#9d3e2b");
+      context.fillStyle = resin;
+      context.shadowColor = "#ff7146";
+      context.shadowBlur = 12;
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = "rgba(255, 226, 172, 0.95)";
+      context.lineWidth = 1;
+      context.stroke();
+      context.beginPath();
+      context.moveTo(x - 3, targetY - 2);
+      context.lineTo(x + 3, targetY + 2);
+      context.moveTo(x + 3, targetY - 2);
+      context.lineTo(x - 3, targetY + 2);
+      context.strokeStyle = "rgba(80, 31, 22, 0.9)";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+
+    context.restore();
   }
 
   function drawSpecialEvent(time) {
@@ -1132,9 +1294,17 @@
     if (state.result === "correct" || state.result === "gameover") return;
     const centerX = nodeCenters()[node];
     const angle = Math.atan2(point.y - NODE_Y, point.x - centerX);
+    const nextValue = valueAtTrackAngle(angle);
+    if (isResinSlotBlocked(node, nextValue)) {
+      state.dragBlocked = true;
+      state.sliderAngles[node] = slotAngle(state.digits[node]);
+      announceBlockedResin(node, nextValue);
+      draw();
+      return;
+    }
+    state.dragBlocked = false;
     state.selectedNode = node;
     state.sliderAngles[node] = angle;
-    const nextValue = valueAtTrackAngle(angle);
     if (nextValue !== state.digits[node]) state.dragMoved = true;
     state.digits[node] = nextValue;
     draw();
@@ -1167,6 +1337,7 @@
     if (hit.distance >= TRACK_RADIUS - 10 && hit.distance <= TRACK_RADIUS + 10) {
       state.draggingNode = hit.node;
       state.dragMoved = false;
+      state.dragBlocked = false;
       canvas.style.cursor = "grabbing";
       canvas.setPointerCapture(event.pointerId);
       updateDraggedSlider(hit.node, point);
@@ -1205,8 +1376,15 @@
     if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     const moved = state.dragMoved;
+    const blocked = state.dragBlocked;
     state.dragMoved = false;
-    if (!moved || !registerActivation(node)) announceNodeValue(node);
+    state.dragBlocked = false;
+    if (blocked && state.resinDrip !== null) {
+      const surge = moved && registerActivation(node);
+      if (!surge) announceBlockedResin(node, state.resinDrip.slot);
+    } else if (!moved || !registerActivation(node)) {
+      announceNodeValue(node);
+    }
     updateHover(canvasPoint(event));
     draw();
   }
@@ -1302,6 +1480,9 @@
   if (!reducedMotion) window.requestAnimationFrame(animate);
   else window.setInterval(() => {
     const expired = updateTimer();
-    if (expired || state.specialEventUntil > 0) draw();
+    const time = performance.now();
+    const resinActive = state.level === 2 &&
+      (state.resinDrip !== null || time >= state.nextResinDripAt);
+    if (expired || state.specialEventUntil > 0 || resinActive) draw(time);
   }, 250);
 })();
