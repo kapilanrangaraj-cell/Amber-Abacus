@@ -4,10 +4,14 @@
   const WIDTH = 960;
   const HEIGHT = 580;
   const FRAME_INTERVAL = 1000 / 24;
+  const TRACK_SLOT_COUNT = 10;
+  const TRACK_RADIUS = 53;
+  const COUNTER_RING_RADIUS = 32;
+  const COUNTER_BEAD_RADIUS = 4;
+  const SLIDER_BEAD_RADIUS = 8;
+  const START_ANGLE = -Math.PI / 2;
   const NODE_Y = 346;
   const NODE_RADIUS = 65;
-  const BEAD_RING_RADIUS = 50;
-  const BEAD_RADIUS = 7;
   const BEAD_COUNT = 9;
   const NODE_LABELS = ["HUNDREDS", "TENS", "ONES"];
   const canvas = document.getElementById("game-canvas");
@@ -39,7 +43,9 @@
     level: 1,
     answer: 0,
     digits: [0, 0],
+    sliderAngles: [START_ANGLE, START_ANGLE],
     selectedNode: 1,
+    draggingNode: null,
     score: 0,
     streak: 0,
     round: 0,
@@ -69,7 +75,9 @@
     }
 
     state.digits = Array(state.level === 1 ? 2 : 3).fill(0);
+    state.sliderAngles = Array(state.digits.length).fill(START_ANGLE);
     state.selectedNode = state.digits.length - 1;
+    state.draggingNode = null;
     state.result = "playing";
     state.round += 1;
     levelButtons.forEach((button, index) => {
@@ -85,10 +93,21 @@
     return state.digits.length === 2 ? [380, 580] : [310, 480, 650];
   }
 
+  function slotAngle(value) {
+    return START_ANGLE + value * Math.PI * 2 / TRACK_SLOT_COUNT;
+  }
+
+  function valueAtTrackAngle(angle) {
+    const circle = Math.PI * 2;
+    const relativeAngle = ((angle - START_ANGLE) % circle + circle) % circle;
+    return Math.round(relativeAngle / (circle / TRACK_SLOT_COUNT)) % TRACK_SLOT_COUNT;
+  }
+
   function setDigit(node, amount) {
     if (state.result === "correct") return;
     state.selectedNode = node;
     state.digits[node] = (state.digits[node] + amount + 10) % 10;
+    if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     draw();
   }
 
@@ -96,6 +115,7 @@
     if (state.result === "correct") return;
     state.selectedNode = node;
     state.digits[node] = clamp(value, 0, 9);
+    if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
     draw();
   }
 
@@ -663,34 +683,74 @@
         selected ? "#d9a65e" : "#8e7c64");
 
       for (let bead = 0; bead < BEAD_COUNT; bead += 1) {
-        const angle = -Math.PI / 2 + bead * Math.PI * 2 / BEAD_COUNT;
-        const beadX = x + Math.cos(angle) * BEAD_RING_RADIUS;
-        const beadY = NODE_Y + Math.sin(angle) * BEAD_RING_RADIUS;
+        const angle = START_ANGLE + bead * Math.PI * 2 / BEAD_COUNT;
+        const beadX = x + Math.cos(angle) * COUNTER_RING_RADIUS;
+        const beadY = NODE_Y + Math.sin(angle) * COUNTER_RING_RADIUS;
         const active = bead < digit;
-        const resin = context.createRadialGradient(beadX - 2, beadY - 3, 0.5, beadX, beadY, BEAD_RADIUS + 1);
+        const resin = context.createRadialGradient(beadX - 1, beadY - 1, 0.5,
+          beadX, beadY, COUNTER_BEAD_RADIUS + 1);
         if (active) {
           resin.addColorStop(0, "#fff0bc");
-          resin.addColorStop(0.3, "#f6bd63");
+          resin.addColorStop(0.4, "#f6bd63");
           resin.addColorStop(1, "#b66527");
         } else {
-          resin.addColorStop(0, "#91734e");
-          resin.addColorStop(0.58, "#55412d");
-          resin.addColorStop(1, "#30251a");
+          resin.addColorStop(0, "#806548");
+          resin.addColorStop(0.6, "#493825");
+          resin.addColorStop(1, "#2c2218");
         }
 
         context.beginPath();
-        context.arc(beadX, beadY, BEAD_RADIUS, 0, Math.PI * 2);
+        context.arc(beadX, beadY, COUNTER_BEAD_RADIUS, 0, Math.PI * 2);
         context.fillStyle = resin;
-        if (active && selected) {
-          context.shadowColor = "rgba(255, 174, 64, 0.95)";
-          context.shadowBlur = 10;
-        }
         context.fill();
         context.shadowBlur = 0;
         context.strokeStyle = active ? "rgba(255, 226, 164, 0.86)" : "rgba(226, 197, 154, 0.3)";
         context.lineWidth = 1;
         context.stroke();
       }
+
+      context.beginPath();
+      context.arc(x, NODE_Y, TRACK_RADIUS, 0, Math.PI * 2);
+      context.strokeStyle = "rgba(9, 8, 7, 0.94)";
+      context.lineWidth = 11;
+      context.stroke();
+      context.beginPath();
+      context.arc(x, NODE_Y, TRACK_RADIUS, 0, Math.PI * 2);
+      context.strokeStyle = selected ? "rgba(244, 180, 90, 0.85)" : "rgba(200, 145, 78, 0.63)";
+      context.lineWidth = 2;
+      context.stroke();
+
+      for (let slot = 0; slot < TRACK_SLOT_COUNT; slot += 1) {
+        const angle = slotAngle(slot);
+        context.beginPath();
+        context.moveTo(x + Math.cos(angle) * (TRACK_RADIUS - 5),
+          NODE_Y + Math.sin(angle) * (TRACK_RADIUS - 5));
+        context.lineTo(x + Math.cos(angle) * (TRACK_RADIUS + 5),
+          NODE_Y + Math.sin(angle) * (TRACK_RADIUS + 5));
+        context.strokeStyle = "rgba(255, 219, 157, 0.38)";
+        context.lineWidth = 1.2;
+        context.stroke();
+      }
+
+      const sliderAngle = state.sliderAngles[index];
+      const sliderX = x + Math.cos(sliderAngle) * TRACK_RADIUS;
+      const sliderY = NODE_Y + Math.sin(sliderAngle) * TRACK_RADIUS;
+      const sliderResin = context.createRadialGradient(
+        sliderX - 3, sliderY - 4, 1, sliderX, sliderY, SLIDER_BEAD_RADIUS + 2
+      );
+      sliderResin.addColorStop(0, "#fff3c9");
+      sliderResin.addColorStop(0.3, selected ? "#ffd078" : "#f0b45b");
+      sliderResin.addColorStop(1, "#a95320");
+      context.beginPath();
+      context.arc(sliderX, sliderY, SLIDER_BEAD_RADIUS, 0, Math.PI * 2);
+      context.fillStyle = sliderResin;
+      context.shadowColor = "rgba(250, 159, 53, 0.86)";
+      context.shadowBlur = selected ? 15 : 9;
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = "rgba(255, 232, 183, 0.92)";
+      context.lineWidth = 1.2;
+      context.stroke();
 
       context.beginPath();
       context.arc(x, NODE_Y, 2, 0, Math.PI * 2);
@@ -702,7 +762,7 @@
     drawText("RESIN COUNT", 480, 488, "8px 'DM Mono', monospace", "#b79460");
     drawText(String(currentValue()).padStart(3, "0"), 480, 516,
       "24px 'DM Mono', monospace", state.result === "correct" ? "#ffd078" : "#f1e2ca");
-    drawText("Click a bead to set its count · click a node to add one · shift-click to subtract",
+    drawText("Drag the outer resin bead · inner counters show the digit · ↑ ↓ slide one slot",
       480, 554, "10px 'DM Sans', sans-serif", "#a49177");
   }
 
@@ -731,8 +791,19 @@
         480, 169, "8px 'DM Mono', monospace", "#d9a353");
     }
 
+    updateSliderPositions();
     drawAbacus();
     drawAtmosphericParticles(frameTime);
+  }
+
+  function updateSliderPositions() {
+    state.sliderAngles.forEach((angle, node) => {
+      if (node === state.draggingNode) return;
+      const target = slotAngle(state.digits[node]);
+      const circle = Math.PI * 2;
+      const delta = ((target - angle + Math.PI) % circle + circle) % circle - Math.PI;
+      state.sliderAngles[node] = Math.abs(delta) < 0.01 ? target : angle + delta * 0.28;
+    });
   }
 
   function animate(time) {
@@ -751,6 +822,16 @@
     };
   }
 
+  function updateDraggedSlider(node, point) {
+    if (state.result === "correct") return;
+    const centerX = nodeCenters()[node];
+    const angle = Math.atan2(point.y - NODE_Y, point.x - centerX);
+    state.selectedNode = node;
+    state.sliderAngles[node] = angle;
+    state.digits[node] = valueAtTrackAngle(angle);
+    draw();
+  }
+
   canvas.addEventListener("pointerdown", (event) => {
     const point = canvasPoint(event);
     if (point.y < NODE_Y - NODE_RADIUS - 16 || point.y > NODE_Y + NODE_RADIUS + 16) return;
@@ -764,18 +845,43 @@
 
     const dx = point.x - centers[nearestNode];
     const dy = point.y - NODE_Y;
-    const beadDistance = Math.hypot(dx, dy);
-    if (Math.abs(beadDistance - BEAD_RING_RADIUS) <= BEAD_RADIUS + 6) {
-      let angle = Math.atan2(dy, dx) + Math.PI / 2;
+    const distance = Math.hypot(dx, dy);
+    if (state.result === "correct") {
+      draw();
+      return;
+    }
+
+    if (distance >= TRACK_RADIUS - 10 && distance <= TRACK_RADIUS + 10) {
+      state.draggingNode = nearestNode;
+      canvas.setPointerCapture(event.pointerId);
+      updateDraggedSlider(nearestNode, point);
+    } else if (Math.abs(distance - COUNTER_RING_RADIUS) <= COUNTER_BEAD_RADIUS + 5) {
+      let angle = Math.atan2(dy, dx) - START_ANGLE;
       if (angle < 0) angle += Math.PI * 2;
       const bead = Math.round(angle / (Math.PI * 2 / BEAD_COUNT)) % BEAD_COUNT;
       setDigitValue(nearestNode, event.shiftKey ? bead : bead + 1);
-    } else if (state.result !== "correct") {
-      setDigit(nearestNode, event.shiftKey ? -1 : 1);
     } else {
-      draw();
+      setDigit(nearestNode, event.shiftKey ? -1 : 1);
     }
   });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (state.draggingNode === null) return;
+    event.preventDefault();
+    updateDraggedSlider(state.draggingNode, canvasPoint(event));
+  });
+
+  function endSliderDrag(event) {
+    if (state.draggingNode === null) return;
+    const node = state.draggingNode;
+    state.draggingNode = null;
+    if (reducedMotion) state.sliderAngles[node] = slotAngle(state.digits[node]);
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    draw();
+  }
+
+  canvas.addEventListener("pointerup", endSliderDrag);
+  canvas.addEventListener("pointercancel", endSliderDrag);
 
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   canvas.addEventListener("keydown", (event) => {

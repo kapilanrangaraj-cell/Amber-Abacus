@@ -290,7 +290,12 @@ h1 span {
   width: 100%;
   aspect-ratio: 960 / 580;
   outline: none;
-  touch-action: manipulation;
+  touch-action: none;
+  cursor: grab;
+}
+
+#game-canvas:active {
+  cursor: grabbing;
 }
 
 #game-canvas:focus-visible {
